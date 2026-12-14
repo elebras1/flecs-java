@@ -20,4 +20,8 @@ public interface Component<T> {
     default long alignment() {
         return layout().byteAlignment();
     }
+
+    default boolean isEntityId(String memberName) {
+        return false;
+    }
 }
