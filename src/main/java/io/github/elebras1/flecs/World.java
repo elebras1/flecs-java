@@ -101,13 +101,12 @@ public class World extends WorldBase implements AutoCloseable {
         this.checkDestroyed();
         Objects.requireNonNull(name, "name");
 
-        MemorySegment nameSegment = this.buffers.stringRing().set(name);
-        MemorySegment separator = this.buffers.stringRing().separator();
-        MemorySegment rootSeparator = separator;
+        MemorySegment nameSeg = this.buffers.stringRing().set(name);
+        MemorySegment separatorSeg = this.buffers.stringRing().separator();
         MemorySegment descSeg = this.buffers.entityDescBuffer().get();
-        ecs_entity_desc_t.name(descSeg, nameSegment);
-        ecs_entity_desc_t.sep(descSeg, separator);
-        ecs_entity_desc_t.root_sep(descSeg, rootSeparator);
+        ecs_entity_desc_t.name(descSeg, nameSeg);
+        ecs_entity_desc_t.sep(descSeg, separatorSeg);
+        ecs_entity_desc_t.root_sep(descSeg, separatorSeg);
 
         return flecs_h.ecs_entity_init(this.worldSeg, descSeg);
     }
@@ -116,9 +115,9 @@ public class World extends WorldBase implements AutoCloseable {
         this.checkDestroyed();
 
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment nameSegment = name == null ? MemorySegment.NULL : arena.allocateFrom(name);
+            MemorySegment nameSeg = name == null ? MemorySegment.NULL : arena.allocateFrom(name);
             MemorySegment descSeg = ecs_entity_desc_t.allocate(arena);
-            ecs_entity_desc_t.name(descSeg, nameSegment);
+            ecs_entity_desc_t.name(descSeg, nameSeg);
             ecs_entity_desc_t.parent(descSeg, parentId);
             ecs_entity_desc_t.sep(descSeg, arena.allocateFrom("::"));
             ecs_entity_desc_t.root_sep(descSeg, arena.allocateFrom("::"));

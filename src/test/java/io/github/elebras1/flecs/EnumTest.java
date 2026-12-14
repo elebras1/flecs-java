@@ -1,6 +1,7 @@
 package io.github.elebras1.flecs;
 
 import io.github.elebras1.flecs.component.Color;
+import io.github.elebras1.flecs.component.WideEnum;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,16 @@ class EnumTest {
         Entity blue = this.world.toEntity(Color.class, Color.BLUE);
         assertEquals(Color.BLUE, blue.toConstant(Color.class));
         assertEquals(Color.GREEN, this.world.toEntity(Color.class, Color.GREEN).toConstant(Color.class));
+        assertEquals(Color.RED, this.world.toEntity(Color.class, Color.RED).toConstant(Color.class));
+    }
+
+    @Test
+    void wideEnumConstants() {
+        this.world.enumeration(WideEnum.class);
+
+        for (WideEnum constant : WideEnum.values()) {
+            assertEquals(constant, this.world.toEntity(WideEnum.class, constant).toConstant(WideEnum.class));
+        }
     }
 
     @Test

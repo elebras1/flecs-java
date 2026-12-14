@@ -2,8 +2,10 @@ package io.github.elebras1.flecs;
 
 import io.github.elebras1.flecs.component.Tag;
 import io.github.elebras1.flecs.component.Mass;
+import io.github.elebras1.flecs.component.Owner;
 import io.github.elebras1.flecs.component.Position;
 import io.github.elebras1.flecs.component.Velocity;
+import io.github.elebras1.flecs.component.Wide;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +61,63 @@ class EntityTest {
         FlecsParent p = child.get(FlecsParent.class);
         assertNotNull(p);
         assertEquals(parent.id(), p.value());
+    }
+
+    @Test
+    void parentStorageView() {
+        Entity parent = this.world.obtainEntity(this.world.entity());
+        Entity child = this.world.obtainEntity(this.world.entity(new FlecsParent(parent.id())));
+
+        assertEquals(parent.id(), child.parent());
+
+        FlecsParentView view = child.getView(FlecsParent.class);
+        assertEquals(parent.id(), view.value());
+    }
+
+    @Test
+    void wideComponentReflection() {
+        this.world.component(Wide.class);
+        Wide wide = wide();
+        Entity entity = this.world.obtainEntity(this.world.entity("wide")).set(wide);
+
+        assertEquals(wide, entity.get(Wide.class));
+
+        String json = entity.toJson(Wide.class);
+        assertNotNull(json);
+        for (int i = 0; i < 40; i++) {
+            assertTrue(json.contains("\"m" + i + "\":" + i), "missing m" + i + " in " + json);
+        }
+
+        Entity restored = this.world.obtainEntity(this.world.entity());
+        restored.fromJson(Wide.class, json);
+        assertEquals(wide, restored.get(Wide.class));
+    }
+
+    @Test
+    void entityIdReflection() {
+        Entity owner = this.world.obtainEntity(this.world.entity("owner"));
+        Entity first = this.world.obtainEntity(this.world.entity("first"));
+        Entity entity = this.world.obtainEntity(this.world.entity())
+                .set(new Owner(owner.id(), new long[] {first.id(), owner.id()}, 3));
+
+        String json = entity.toJson(Owner.class);
+        assertTrue(json.contains("\"value\":\"owner\""), json);
+        assertTrue(json.contains("\"previous\":[\"first\", \"owner\"]"), json);
+        assertTrue(json.contains("\"count\":3"), json);
+
+        Entity restored = this.world.obtainEntity(this.world.entity());
+        restored.fromJson(Owner.class, json);
+        Owner value = restored.get(Owner.class);
+        assertEquals(owner.id(), value.value());
+        assertArrayEquals(new long[] {first.id(), owner.id()}, value.previous());
+        assertEquals(3, value.count());
+    }
+
+    private static Wide wide() {
+        return new Wide(0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39);
     }
 
     @Test
