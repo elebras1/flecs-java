@@ -12,14 +12,19 @@ public class ComponentMapGenerator {
 
     private static final String MAP_PACKAGE = "io.github.elebras1.flecs";
     private static final String MAP_COMPONENT_CLASS_NAME = "ComponentMap";
+    static final String FLECS_PARENT_CLASS_NAME = "io.github.elebras1.flecs.FlecsParent";
 
     public SourceFile generateComponentMap(List<TypeElement> components) {
+        components = components.stream()
+                .filter(component -> !FLECS_PARENT_CLASS_NAME.contentEquals(component.getQualifiedName()))
+                .toList();
+
         CodeBuilder body = new CodeBuilder();
 
         body.append("@SuppressWarnings(\"unchecked\")").newline();
         body.append("public final class ComponentMap {").newline();
 
-        body.indent4().append("private static final int COMPONENT_COUNT = ").append(components.size()).append(";").newline();
+        body.indent4().append("private static final int COMPONENT_COUNT = ").append(components.size() + 1).append(";").newline();
 
         body.newline();
         body.indent4().append("private static final Component<?>[] COMPONENTS;").newline();
@@ -44,6 +49,7 @@ public class ComponentMapGenerator {
             String fqn = packageName.isEmpty() ? recordName : packageName + "." + recordName;
             body.indent12().append("if (clazz == ").append(fqn).append(".class) return ").append(i).append(";").newline();
         }
+        body.indent12().append("if (clazz == io.github.elebras1.flecs.FlecsParent.class) return ").append(components.size()).append(";").newline();
         body.indent12().append("return -1;").newline();
         body.indent8().append("}").newline();
         body.indent4().append("};").newline();
@@ -58,6 +64,7 @@ public class ComponentMapGenerator {
             String fqn = packageName.isEmpty() ? recordName + "Component" : packageName + "." + recordName + "Component";
             body.indent12().append(fqn).append(".getInstance(),").newline();
         }
+        body.indent12().append("io.github.elebras1.flecs.FlecsParentComponent.getInstance(),").newline();
         body.indent8().append("};").newline();
         body.newline();
 
@@ -68,6 +75,7 @@ public class ComponentMapGenerator {
             String fqn = packageName.isEmpty() ? recordName + "View" : packageName + "." + recordName + "View";
             body.indent12().append(fqn).append("::new,").newline();
         }
+        body.indent12().append("io.github.elebras1.flecs.FlecsParentView::new,").newline();
         body.indent8().append("};").newline();
 
         body.indent8().append("MUT_VIEWS = new Supplier[] {").newline();
@@ -77,6 +85,7 @@ public class ComponentMapGenerator {
             String fqn = packageName.isEmpty() ? recordName + "MutView" : packageName + "." + recordName + "MutView";
             body.indent12().append(fqn).append("::new,").newline();
         }
+        body.indent12().append("null,").newline();
         body.indent8().append("};").newline();
 
         body.indent8().append("ROW_VIEWS = new Supplier[] {").newline();
@@ -86,6 +95,7 @@ public class ComponentMapGenerator {
             String fqn = packageName.isEmpty() ? recordName + "RowView" : packageName + "." + recordName + "RowView";
             body.indent12().append(fqn).append("::new,").newline();
         }
+        body.indent12().append("null,").newline();
         body.indent8().append("};").newline();
 
         body.indent4().append("}").newline();

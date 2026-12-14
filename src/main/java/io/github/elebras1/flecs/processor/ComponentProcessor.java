@@ -1,5 +1,6 @@
 package io.github.elebras1.flecs.processor;
 
+import io.github.elebras1.flecs.annotation.EntityId;
 import io.github.elebras1.flecs.internal.codegen.SourceFile;
 
 import javax.annotation.processing.*;
@@ -14,6 +15,7 @@ import java.util.*;
 public class ComponentProcessor extends AbstractProcessor {
 
     private static final Set<String> SUPPORTED_TYPES = Set.of("byte", "short", "int", "long", "float", "double", "boolean", "byte[]", "short[]", "int[]", "long[]", "float[]", "double[]", "boolean[]", "java.lang.String");
+    private static final Set<String> ENTITY_ID_TYPES = Set.of("long", "long[]");
     private Messager messager;
     private Filer filer;
     private ComponentGenerator componentGenerator;
@@ -90,6 +92,10 @@ public class ComponentProcessor extends AbstractProcessor {
                 this.messager.printMessage(Diagnostic.Kind.ERROR, "Unsupported field type '" + field.asType() + "'. Supported: " + String.join(", ", SUPPORTED_TYPES), field);
                 return;
             }
+            if (field.getAnnotation(EntityId.class) != null && !ENTITY_ID_TYPES.contains(field.asType().toString())) {
+                this.messager.printMessage(Diagnostic.Kind.ERROR, "@EntityId can only be applied to long or long[] fields, got '" + field.asType() + "'", field);
+                return;
+            }
         }
 
         SourceFile javaComponentFile = this.componentGenerator.generate(recordElement, fields);
@@ -97,6 +103,10 @@ public class ComponentProcessor extends AbstractProcessor {
 
         SourceFile javaComponentViewFile = this.componentViewGenerator.generate(recordElement, fields);
         javaComponentViewFile.writeTo(this.filer);
+
+        if (ComponentMapGenerator.FLECS_PARENT_CLASS_NAME.contentEquals(recordElement.getQualifiedName())) {
+            return;
+        }
 
         SourceFile javaComponentMutViewFile = this.componentMutViewGenerator.generate(recordElement, fields);
         javaComponentMutViewFile.writeTo(this.filer);

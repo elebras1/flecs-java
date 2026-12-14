@@ -1,4 +1,5 @@
 package io.github.elebras1.flecs.processor;
+import io.github.elebras1.flecs.annotation.EntityId;
 import io.github.elebras1.flecs.internal.codegen.CodeBuilder;
 import io.github.elebras1.flecs.internal.codegen.SourceFile;
 
@@ -45,6 +46,8 @@ public class ComponentGenerator extends AbstractGenerator {
 
         body.newline();
         body.append(buildReadMethod(recordName, fields));
+
+        body.append(buildIsEntityIdMethod(fields));
 
         body.newline();
         body.indent4().append("@Override").newline();
@@ -101,6 +104,27 @@ public class ComponentGenerator extends AbstractGenerator {
             }
         }
         sb.append(");").newline();
+        return sb.toString();
+    }
+
+    private String buildIsEntityIdMethod(List<VariableElement> fields) {
+        List<String> entityIdNames = fields.stream()
+                .filter(field -> field.getAnnotation(EntityId.class) != null)
+                .map(field -> "\"" + field.getSimpleName() + "\"")
+                .toList();
+        if (entityIdNames.isEmpty()) {
+            return "";
+        }
+
+        CodeBuilder sb = new CodeBuilder();
+        sb.newline();
+        sb.indent4().append("@Override").newline();
+        sb.indent4().append("public boolean isEntityId(String memberName) {").newline();
+        sb.indent8().append("return switch (memberName) {").newline();
+        sb.indent12().append("case ").append(String.join(", ", entityIdNames)).append(" -> true;").newline();
+        sb.indent12().append("default -> false;").newline();
+        sb.indent8().append("};").newline();
+        sb.indent4().append("}").newline();
         return sb.toString();
     }
 
