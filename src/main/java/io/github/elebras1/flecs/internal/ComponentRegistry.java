@@ -96,6 +96,10 @@ public class ComponentRegistry {
     }
 
     public <T> long register(Class<T> componentClass) {
+        long existingId = this.tryGetComponentId(componentClass);
+        if (existingId != -1) {
+            return existingId;
+        }
 
         Component<T> component = this.getComponentInstance(componentClass);
         if (component == null) {
@@ -136,7 +140,7 @@ public class ComponentRegistry {
                     throw new IllegalStateException("Failed to register component: " + symbol);
                 }
 
-                this.registerReflectionData(tempArena, componentId, component.layout());
+                this.registerReflectionData(tempArena, componentId, component);
             } else if (!flecs_h.ecs_has_id(this.worldSeg, componentId, flecs_h.FLECS_IDEcsComponentID_())) {
                 MemorySegment componentDesc = ecs_component_desc_t.allocate(tempArena);
                 ecs_component_desc_t.entity(componentDesc, componentId);
@@ -151,7 +155,7 @@ public class ComponentRegistry {
                     throw new IllegalStateException("Failed to register component: " + symbol);
                 }
 
-                this.registerReflectionData(tempArena, componentId, component.layout());
+                this.registerReflectionData(tempArena, componentId, component);
             }
 
             this.cacheComponentId(componentClass, componentId);
@@ -160,14 +164,13 @@ public class ComponentRegistry {
         }
     }
 
-    private void registerReflectionData(Arena tempArena, long componentId, MemoryLayout layout) {
-        if (!(layout instanceof GroupLayout group)) {
+    private void registerReflectionData(Arena tempArena, long componentId, Component<?> component) {
+        if (!(component.layout() instanceof GroupLayout group)) {
             return;
         }
 
-        List<MemoryLayout> memberLayouts = group.memberLayouts();
-        long realMemberCount = memberLayouts.stream().filter(memoryLayout -> memoryLayout.name().isPresent()).count();
-        if (realMemberCount == 0 || realMemberCount > flecs_h.ECS_MEMBER_DESC_CACHE_SIZE()) {
+        List<MemoryLayout> memberLayouts = group.memberLayouts().stream().filter(memoryLayout -> memoryLayout.name().isPresent()).toList();
+        if (memberLayouts.isEmpty()) {
             return;
         }
 
@@ -177,38 +180,47 @@ public class ComponentRegistry {
 
         MemorySegment members = ecs_struct_desc_t.members(structDesc);
         long memberDescSize = ecs_member_t.sizeof();
+        int describedCount = Math.min(memberLayouts.size(), flecs_h.ECS_MEMBER_DESC_CACHE_SIZE());
 
-        int i = 0;
-        for (MemoryLayout member : memberLayouts) {
-            if (member.name().isEmpty()) {
-                continue;
-            }
+        for (int i = 0; i < describedCount; i++) {
+            MemoryLayout member = memberLayouts.get(i);
             String fieldName = member.name().get();
-            long offset = group.byteOffset(PathElement.groupElement(fieldName));
-
-            int count;
-            MemoryLayout elementLayout;
-            if (member instanceof SequenceLayout sequenceLayout) {
-                count = (int) sequenceLayout.elementCount();
-                elementLayout = sequenceLayout.elementLayout();
-            } else {
-                count = 0;
-                elementLayout = member;
-            }
-
             MemorySegment memberDesc = members.asSlice(i * memberDescSize, memberDescSize);
             ecs_member_t.name(memberDesc, tempArena.allocateFrom(fieldName));
-            ecs_member_t.type(memberDesc, resolveFlecsPrimitive(elementLayout));
-            ecs_member_t.count(memberDesc, count);
-            ecs_member_t.offset(memberDesc, (int) offset);
+            ecs_member_t.type(memberDesc, memberType(component, member));
+            ecs_member_t.count(memberDesc, memberCount(member));
+            ecs_member_t.offset(memberDesc, (int) group.byteOffset(PathElement.groupElement(fieldName)));
             ecs_member_t.use_offset(memberDesc, true);
-            i++;
         }
 
         long structId = flecs_h.ecs_struct_init(this.worldSeg, structDesc);
         if (structId == 0) {
             throw new IllegalStateException("Failed to register reflection data for component id: " + componentId);
         }
+
+        MemorySegment separator = tempArena.allocateFrom(".");
+        MemorySegment memberValue = EcsMember.allocate(tempArena);
+        for (int i = describedCount; i < memberLayouts.size(); i++) {
+            MemoryLayout member = memberLayouts.get(i);
+            String fieldName = member.name().get();
+            long memberEntity = flecs_h.ecs_new_from_path_w_sep(this.worldSeg, componentId, tempArena.allocateFrom(fieldName), separator, MemorySegment.NULL);
+            EcsMember.type(memberValue, memberType(component, member));
+            EcsMember.count(memberValue, memberCount(member));
+            EcsMember.offset(memberValue, (int) group.byteOffset(PathElement.groupElement(fieldName)));
+            EcsMember.use_offset(memberValue, true);
+            flecs_h.ecs_set_id(this.worldSeg, memberEntity, flecs_h.FLECS_IDEcsMemberID_(), EcsMember.sizeof(), memberValue);
+        }
+    }
+
+    private static long memberType(Component<?> component, MemoryLayout member) {
+        if (component.isEntityId(member.name().get())) {
+            return flecs_h.FLECS_IDecs_entity_tID_();
+        }
+        return resolveFlecsPrimitive(member instanceof SequenceLayout sequenceLayout ? sequenceLayout.elementLayout() : member);
+    }
+
+    private static int memberCount(MemoryLayout member) {
+        return member instanceof SequenceLayout sequenceLayout ? (int) sequenceLayout.elementCount() : 0;
     }
 
     public <E extends Enum<E>> long registerEnum(Class<E> enumClass) {
@@ -234,8 +246,8 @@ public class ComponentRegistry {
             ecs_enum_desc_t.entity(enumDesc, enumId);
             ecs_enum_desc_t.underlying_type(enumDesc, flecs_h.FLECS_IDecs_i32_tID_());
 
-            int n = Math.min(constants.length, 32);
-            for (int i = 0; i < n; i++) {
+            int describedCount = Math.min(constants.length, flecs_h.ECS_MEMBER_DESC_CACHE_SIZE());
+            for (int i = 0; i < describedCount; i++) {
                 MemorySegment constDesc = ecs_enum_desc_t.constants(enumDesc, i);
                 ecs_enum_constant_t.name(constDesc, tempArena.allocateFrom(constants[i].name()));
                 ecs_enum_constant_t.value(constDesc, constants[i].ordinal());
@@ -244,6 +256,17 @@ public class ComponentRegistry {
             long resultId = flecs_h.ecs_enum_init(this.worldSeg, enumDesc);
             if (resultId == 0) {
                 throw new IllegalStateException("Failed to register enum: " + symbol);
+            }
+
+            MemorySegment constantDesc = ecs_entity_desc_t.allocate(tempArena);
+            ecs_entity_desc_t.parent(constantDesc, resultId);
+            MemorySegment constantValue = tempArena.allocate(ValueLayout.JAVA_INT);
+            long constantPair = flecs_h.ecs_make_pair(Flecs.Constant, flecs_h.FLECS_IDecs_i32_tID_());
+            for (int i = describedCount; i < constants.length; i++) {
+                ecs_entity_desc_t.name(constantDesc, tempArena.allocateFrom(constants[i].name()));
+                long constantId = flecs_h.ecs_entity_init(this.worldSeg, constantDesc);
+                constantValue.set(ValueLayout.JAVA_INT, 0, constants[i].ordinal());
+                flecs_h.ecs_set_id(this.worldSeg, constantId, constantPair, Integer.BYTES, constantValue);
             }
 
             this.cacheComponentId(enumClass, resultId);
