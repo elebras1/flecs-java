@@ -972,18 +972,19 @@ class EntityTest {
         long enumId = this.world.enumeration(Color.class);
         assertTrue(enumId != 0);
 
-        Entity green = this.world.toEntity(Color.class, Color.GREEN);
+        Entity green = this.world.obtainEntity(this.world.toEntity(Color.class, Color.GREEN));
         assertTrue(green.id() != 0);
+        assertEquals(this.world.toEntity(Color.class, Color.GREEN), green.id());
     }
 
     @Test
     void constantToValueRoundTrip() {
         this.world.enumeration(Color.class);
 
-        Entity blue = this.world.toEntity(Color.class, Color.BLUE);
+        Entity blue = this.world.obtainEntity(this.world.toEntity(Color.class, Color.BLUE));
         assertEquals(Color.BLUE, blue.toConstant(Color.class));
-        assertEquals(Color.GREEN, this.world.toEntity(Color.class, Color.GREEN).toConstant(Color.class));
-        assertEquals(Color.RED, this.world.toEntity(Color.class, Color.RED).toConstant(Color.class));
+        assertEquals(Color.GREEN, this.world.obtainEntity(this.world.toEntity(Color.class, Color.GREEN)).toConstant(Color.class));
+        assertEquals(Color.RED, this.world.obtainEntity(this.world.toEntity(Color.class, Color.RED)).toConstant(Color.class));
     }
 
     @Test
@@ -991,14 +992,14 @@ class EntityTest {
         this.world.enumeration(WideEnum.class);
 
         for (WideEnum constant : WideEnum.values()) {
-            assertEquals(constant, this.world.toEntity(WideEnum.class, constant).toConstant(WideEnum.class));
+            assertEquals(constant, this.world.obtainEntity(this.world.toEntity(WideEnum.class, constant)).toConstant(WideEnum.class));
         }
     }
 
     @Test
     void entityAddEnumConstant() {
         this.world.enumeration(Color.class);
-        long redId = this.world.toEntity(Color.class, Color.RED).id();
+        long redId = this.world.toEntity(Color.class, Color.RED);
 
         Entity e = this.world.obtainEntity(this.world.entity()).add(redId);
         assertTrue(e.has(redId));
@@ -1009,9 +1010,9 @@ class EntityTest {
         long colorId = this.world.id(Color.class);
         assertEquals(colorId, this.world.enumeration(Color.class));
 
-        assertEquals(this.world.toEntity(Color.class, Color.RED).id(), this.world.id(Color.RED));
-        assertEquals(this.world.toEntity(Color.class, Color.GREEN).id(), this.world.entity(Color.GREEN));
-        assertEquals(Color.BLUE, this.world.obtainEntity(this.world.entity(Color.BLUE)).toConstant(Color.class));
+        assertEquals(this.world.toEntity(Color.class, Color.RED), this.world.id(Color.RED));
+        assertEquals(this.world.toEntity(Color.class, Color.GREEN), this.world.entity(Color.GREEN));
+        assertEquals(Color.BLUE, this.world.obtainEntity(this.world.toEntity(Color.BLUE)).toConstant(Color.class));
     }
 
     @Test
@@ -1033,7 +1034,7 @@ class EntityTest {
         direct.remove(Color.BLUE);
         assertFalse(direct.has(Color.BLUE));
 
-        assertEquals(Color.BLUE, this.world.toEntity(Color.BLUE).getConstant(Color.class));
+        assertEquals(Color.BLUE, this.world.obtainEntity(this.world.toEntity(Color.BLUE)).getConstant(Color.class));
     }
 
     @Test
