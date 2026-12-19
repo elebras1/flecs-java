@@ -88,6 +88,9 @@ public class ComponentRowViewGenerator extends AbstractGenerator {
     }
 
     private long byteSize(VariableElement field) {
+        if (this.isEnum(field)) {
+            return 4L;
+        }
         return switch (field.asType().toString()) {
             case "byte", "boolean" -> 1L;
             case "short", "char" -> 2L;

@@ -16,6 +16,7 @@ hs_err_pid*
 
 # IDE
 .idea/
+.openidea/
 *.iml
 *.ipr
 *.iws

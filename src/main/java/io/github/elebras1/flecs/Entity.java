@@ -77,6 +77,13 @@ public class Entity extends EntityBase<Entity> {
         return this.add(firstId, secondId);
     }
 
+    public <E extends Enum<E>> Entity add(E constant) {
+        Class<E> enumClass = constant.getDeclaringClass();
+        long enumId = this.world.componentRegistry().getComponentId(enumClass);
+        long constantId = this.world.componentRegistry().getOrLookupConstant(enumClass, enumId, constant);
+        return this.add(enumId, constantId);
+    }
+
     public Entity remove(long entityId) {
         flecs_h.ecs_remove_id(world.worldSeg(), this.id, entityId);
         return this;
@@ -112,6 +119,13 @@ public class Entity extends EntityBase<Entity> {
         return this.remove(firstId, secondId);
     }
 
+    public <E extends Enum<E>> Entity remove(E constant) {
+        Class<E> enumClass = constant.getDeclaringClass();
+        long enumId = this.world.componentRegistry().getComponentId(enumClass);
+        long constantId = this.world.componentRegistry().getOrLookupConstant(enumClass, enumId, constant);
+        return this.remove(enumId, constantId);
+    }
+
     public boolean has(long componentId) {
         return flecs_h.ecs_has_id(this.world.worldSeg(), this.id, componentId);
     }
@@ -144,6 +158,13 @@ public class Entity extends EntityBase<Entity> {
         long firstId = this.world.componentRegistry().getComponentId(first);
         long secondId = this.world.componentRegistry().getComponentId(second);
         return this.has(firstId, secondId);
+    }
+
+    public <E extends Enum<E>> boolean has(E constant) {
+        Class<E> enumClass = constant.getDeclaringClass();
+        long enumId = this.world.componentRegistry().getComponentId(enumClass);
+        long constantId = this.world.componentRegistry().getOrLookupConstant(enumClass, enumId, constant);
+        return this.has(enumId, constantId);
     }
 
     public Entity name(String name) {
@@ -371,6 +392,15 @@ public class Entity extends EntityBase<Entity> {
         }
         this.remove(entityId);
         return false;
+    }
+
+    public <E extends Enum<E>> E getConstant(Class<E> enumClass) {
+        long enumId = this.world.componentRegistry().registerEnum(enumClass);
+        long targetId = flecs_h.ecs_get_target(this.world.worldSeg(), this.id, enumId, 0);
+        if (targetId == 0) {
+            return this.toConstant(enumClass);
+        }
+        return new Entity(this.world, targetId).toConstant(enumClass);
     }
 
     public <E extends Enum<E>> E toConstant(Class<E> enumClass) {

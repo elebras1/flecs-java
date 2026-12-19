@@ -6,6 +6,8 @@ import io.github.elebras1.flecs.internal.codegen.SourceFile;
 import javax.annotation.processing.*;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.*;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.tools.Diagnostic;
 import java.io.IOException;
@@ -88,8 +90,8 @@ public class ComponentProcessor extends AbstractProcessor {
         List<VariableElement> fields = this.extractRecordComponents(recordElement);
 
         for (VariableElement field : fields) {
-            if (!isSupportedType(field.asType())) {
-                this.messager.printMessage(Diagnostic.Kind.ERROR, "Unsupported field type '" + field.asType() + "'. Supported: " + String.join(", ", SUPPORTED_TYPES), field);
+            if (!isSupportedType(field.asType()) && !isEnumType(field.asType())) {
+                this.messager.printMessage(Diagnostic.Kind.ERROR, "Unsupported field type '" + field.asType() + "'. Supported: " + String.join(", ", SUPPORTED_TYPES) + " or enum", field);
                 return;
             }
             if (field.getAnnotation(EntityId.class) != null && !ENTITY_ID_TYPES.contains(field.asType().toString())) {
@@ -127,5 +129,13 @@ public class ComponentProcessor extends AbstractProcessor {
 
     private boolean isSupportedType(TypeMirror type) {
         return SUPPORTED_TYPES.contains(type.toString());
+    }
+
+    private boolean isEnumType(TypeMirror type) {
+        if (type.getKind() != TypeKind.DECLARED) {
+            return false;
+        }
+        Element element = ((DeclaredType) type).asElement();
+        return element != null && element.getKind() == ElementKind.ENUM;
     }
 }

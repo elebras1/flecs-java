@@ -347,9 +347,17 @@ public class World extends WorldBase implements AutoCloseable {
         return this.componentRegistry.getComponentId(componentClass);
     }
 
+    public <E extends Enum<E>> long id(E constant) {
+        return this.toEntity(constant).id();
+    }
+
     public long entity(Class<?> componentClass) {
         this.checkDestroyed();
         return this.componentRegistry.ensureEntity(componentClass);
+    }
+
+    public <E extends Enum<E>> long entity(E constant) {
+        return this.toEntity(constant).id();
     }
 
     public int count(long componentId) {
@@ -519,6 +527,12 @@ public class World extends WorldBase implements AutoCloseable {
         long enumId = this.componentRegistry.getComponentId(enumClass);
         long constantId = this.componentRegistry.getOrLookupConstant(enumClass, enumId, constant);
         return new Entity(this, constantId);
+    }
+
+    public <E extends Enum<E>> Entity toEntity(E constant) {
+        this.checkDestroyed();
+        Objects.requireNonNull(constant, "constant");
+        return this.toEntity(constant.getDeclaringClass(), constant);
     }
 
     public void units() {

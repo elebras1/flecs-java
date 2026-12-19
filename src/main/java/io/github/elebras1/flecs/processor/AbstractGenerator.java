@@ -4,9 +4,13 @@ import io.github.elebras1.flecs.annotation.FixedArray;
 import io.github.elebras1.flecs.annotation.FixedString;
 
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
 
 import static io.github.elebras1.flecs.processor.ComponentGenerator.DEFAULT_STRING_SIZE;
 
@@ -39,6 +43,22 @@ public abstract class AbstractGenerator implements Generator {
             case "java.lang.String" -> "getFixedString";
             default -> throw new IllegalArgumentException("Unsupported type: " + type);
         };
+    }
+
+    protected boolean isEnum(VariableElement field) {
+        return isEnumType(field.asType());
+    }
+
+    protected boolean isEnumType(TypeMirror type) {
+        if (type.getKind() != TypeKind.DECLARED) {
+            return false;
+        }
+        Element element = ((DeclaredType) type).asElement();
+        return element != null && element.getKind() == ElementKind.ENUM;
+    }
+
+    protected String getEnumTypeName(VariableElement field) {
+        return field.asType().toString();
     }
 
     protected int getStringSize(VariableElement field) {

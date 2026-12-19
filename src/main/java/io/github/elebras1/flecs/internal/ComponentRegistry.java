@@ -58,6 +58,10 @@ public class ComponentRegistry {
             return existingId;
         }
 
+        if (componentClass.isEnum()) {
+            return this.registerEnumClass(componentClass);
+        }
+
         Component<?> component = this.getComponentInstance(componentClass);
         if (component == null) {
             throw new IllegalArgumentException("Component class in the argument is not a component : " + componentClass.getName());
@@ -101,10 +105,17 @@ public class ComponentRegistry {
             return existingId;
         }
 
+        if (componentClass.isEnum()) {
+            return this.registerEnumClass(componentClass);
+        }
+
         Component<T> component = this.getComponentInstance(componentClass);
         if (component == null) {
             throw new IllegalArgumentException("Component class in the argument is not a component : " + componentClass.getName());
         }
+
+        this.registerEnumMembers(component);
+
         String simpleName = componentClass.getSimpleName();
         String symbol = componentClass.getName();
 
@@ -212,9 +223,29 @@ public class ComponentRegistry {
         }
     }
 
-    private static long memberType(Component<?> component, MemoryLayout member) {
-        if (component.isEntityId(member.name().get())) {
+    private void registerEnumMembers(Component<?> component) {
+        if (!(component.layout() instanceof GroupLayout group)) {
+            return;
+        }
+        for (MemoryLayout member : group.memberLayouts()) {
+            if (member.name().isEmpty()) {
+                continue;
+            }
+            Class<? extends Enum<?>> enumClass = component.enumClass(member.name().get());
+            if (enumClass != null) {
+                this.registerEnum(enumClass);
+            }
+        }
+    }
+
+    private long memberType(Component<?> component, MemoryLayout member) {
+        String memberName = member.name().get();
+        if (component.isEntityId(memberName)) {
             return flecs_h.FLECS_IDecs_entity_tID_();
+        }
+        Class<? extends Enum<?>> enumClass = component.enumClass(memberName);
+        if (enumClass != null) {
+            return this.registerEnum(enumClass);
         }
         return resolveFlecsPrimitive(member instanceof SequenceLayout sequenceLayout ? sequenceLayout.elementLayout() : member);
     }
@@ -223,13 +254,18 @@ public class ComponentRegistry {
         return member instanceof SequenceLayout sequenceLayout ? (int) sequenceLayout.elementCount() : 0;
     }
 
-    public <E extends Enum<E>> long registerEnum(Class<E> enumClass) {
+    @SuppressWarnings("unchecked")
+    private long registerEnumClass(Class<?> enumClass) {
+        return this.registerEnum((Class<? extends Enum<?>>) enumClass);
+    }
+
+    public long registerEnum(Class<? extends Enum<?>> enumClass) {
         long existingId = this.tryGetComponentId(enumClass);
         if (existingId != -1) {
             return existingId;
         }
 
-        E[] constants = enumClass.getEnumConstants();
+        Enum<?>[] constants = enumClass.getEnumConstants();
         String simpleName = enumClass.getSimpleName();
         String symbol = enumClass.getName();
 
@@ -290,7 +326,9 @@ public class ComponentRegistry {
         long id = this.tryGetComponentId(componentClass);
 
         if (id <= 0) {
-            id = this.register(componentClass);
+            id = componentClass.isEnum()
+                    ? this.registerEnumClass(componentClass)
+                    : this.register(componentClass);
         }
 
         return id;

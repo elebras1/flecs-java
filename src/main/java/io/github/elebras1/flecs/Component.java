@@ -24,4 +24,8 @@ public interface Component<T> {
     default boolean isEntityId(String memberName) {
         return false;
     }
+
+    default Class<? extends Enum<?>> enumClass(String memberName) {
+        return null;
+    }
 }

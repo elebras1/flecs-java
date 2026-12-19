@@ -49,7 +49,17 @@ public class ComponentMutViewGenerator extends AbstractGenerator {
         String typeName = field.asType().toString();
         CodeBuilder sb = new CodeBuilder();
 
-        if (typeName.endsWith("[]")) {
+        if (this.isEnum(field)) {
+            String enumType = this.getEnumTypeName(field);
+
+            sb.newline();
+            sb.indent4().append("public ").append(viewType).append(" ").append(fieldName).append("(").append(enumType).append(" value) {").newline();
+            sb.indent8().append("assert baseAddress != 0 : \"View is not bound to a component\";").newline();
+            sb.indent8().append("MemoryAccess.set(World.WHOLE_MEMORY, baseAddress + ").append(componentReference).append(".").append(offsetName)
+                    .append(", value.ordinal());").newline();
+            sb.indent8().append("return this;").newline();
+            sb.indent4().append("}").newline();
+        } else if (typeName.endsWith("[]")) {
             String elementType = this.getElementTypeName(field);
             String suffix = Character.toUpperCase(elementType.charAt(0)) + elementType.substring(1);
             String setterAtIndex = "set" + suffix + "AtIndex";

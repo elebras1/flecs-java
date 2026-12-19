@@ -48,6 +48,7 @@ public class ComponentGenerator extends AbstractGenerator {
         body.append(buildReadMethod(recordName, fields));
 
         body.append(buildIsEntityIdMethod(fields));
+        body.append(buildEnumClassMethod(fields));
 
         body.newline();
         body.indent4().append("@Override").newline();
@@ -87,7 +88,7 @@ public class ComponentGenerator extends AbstractGenerator {
                 VariableElement field = fields.get(i);
                 String fieldName = field.getSimpleName().toString();
                 String type = field.asType().toString();
-                String layoutMethod = this.getLayoutMethod(type);
+                String layoutMethod = this.isEnum(field) ? "intLayout" : this.getLayoutMethod(type);
 
                 sb.indent8().append("MemoryAccess.");
                 if ("java.lang.String".equals(type)) {
@@ -128,6 +129,29 @@ public class ComponentGenerator extends AbstractGenerator {
         return sb.toString();
     }
 
+    private String buildEnumClassMethod(List<VariableElement> fields) {
+        List<VariableElement> enumFields = fields.stream()
+                .filter(this::isEnum)
+                .toList();
+        if (enumFields.isEmpty()) {
+            return "";
+        }
+
+        CodeBuilder sb = new CodeBuilder();
+        sb.newline();
+        sb.indent4().append("@Override").newline();
+        sb.indent4().append("public Class<? extends Enum<?>> enumClass(String memberName) {").newline();
+        sb.indent8().append("return switch (memberName) {").newline();
+        for (VariableElement field : enumFields) {
+            sb.indent12().append("case \"").append(field.getSimpleName().toString()).append("\" -> ")
+                    .append(this.getEnumTypeName(field)).append(".class;").newline();
+        }
+        sb.indent12().append("default -> null;").newline();
+        sb.indent8().append("};").newline();
+        sb.indent4().append("}").newline();
+        return sb.toString();
+    }
+
     private String buildOffsetField(VariableElement field) {
         String fieldName = field.getSimpleName().toString();
         String constantName = "OFFSET_" + fieldName.toUpperCase();
@@ -147,7 +171,9 @@ public class ComponentGenerator extends AbstractGenerator {
             String typeName = field.asType().toString();
             sb.indent8().append("MemoryAccess.set(segment, offset + ").append(offsetName)
                     .append(", data.").append(fieldName).append("()");
-            if ("java.lang.String".equals(typeName)) {
+            if (this.isEnum(field)) {
+                sb.append(".ordinal()");
+            } else if ("java.lang.String".equals(typeName)) {
                 sb.append(", ").append(this.getStringSize(field));
             } else if (typeName.endsWith("[]")) {
                 sb.append(", ").append(this.getArrayLength(field));
@@ -166,9 +192,16 @@ public class ComponentGenerator extends AbstractGenerator {
             String fieldName = field.getSimpleName().toString();
             String offsetName = "OFFSET_" + fieldName.toUpperCase();
             String typeName = field.asType().toString();
-            String getter = this.getGetterMethod(typeName);
             String javaType = "java.lang.String".equals(typeName) ? "String" : typeName;
 
+            if (this.isEnum(field)) {
+                sb.indent8().append(javaType).append(" ").append(fieldName)
+                        .append(" = ").append(javaType).append(".values()[MemoryAccess.getInt(segment, offset + ")
+                        .append(offsetName).append(")];").newline();
+                continue;
+            }
+
+            String getter = this.getGetterMethod(typeName);
             sb.indent8().append(javaType).append(" ").append(fieldName)
                     .append(" = MemoryAccess.").append(getter).append("(segment, offset + ").append(offsetName);
             if ("java.lang.String".equals(typeName)) {

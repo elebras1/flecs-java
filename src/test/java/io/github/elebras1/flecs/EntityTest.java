@@ -6,6 +6,11 @@ import io.github.elebras1.flecs.component.Owner;
 import io.github.elebras1.flecs.component.Position;
 import io.github.elebras1.flecs.component.Velocity;
 import io.github.elebras1.flecs.component.Wide;
+import io.github.elebras1.flecs.component.Color;
+import io.github.elebras1.flecs.component.Movement;
+import io.github.elebras1.flecs.component.MovementMutView;
+import io.github.elebras1.flecs.component.MovementView;
+import io.github.elebras1.flecs.component.WideEnum;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -960,5 +965,100 @@ class EntityTest {
         Entity entity = this.world.getStage(0).obtainEntity(this.world.entity());
 
         assertThrows(AssertionError.class, () -> entity.set(new Tag()));
+    }
+
+    @Test
+    void registerAndToEntity() {
+        long enumId = this.world.enumeration(Color.class);
+        assertTrue(enumId != 0);
+
+        Entity green = this.world.toEntity(Color.class, Color.GREEN);
+        assertTrue(green.id() != 0);
+    }
+
+    @Test
+    void constantToValueRoundTrip() {
+        this.world.enumeration(Color.class);
+
+        Entity blue = this.world.toEntity(Color.class, Color.BLUE);
+        assertEquals(Color.BLUE, blue.toConstant(Color.class));
+        assertEquals(Color.GREEN, this.world.toEntity(Color.class, Color.GREEN).toConstant(Color.class));
+        assertEquals(Color.RED, this.world.toEntity(Color.class, Color.RED).toConstant(Color.class));
+    }
+
+    @Test
+    void wideEnumConstants() {
+        this.world.enumeration(WideEnum.class);
+
+        for (WideEnum constant : WideEnum.values()) {
+            assertEquals(constant, this.world.toEntity(WideEnum.class, constant).toConstant(WideEnum.class));
+        }
+    }
+
+    @Test
+    void entityAddEnumConstant() {
+        this.world.enumeration(Color.class);
+        long redId = this.world.toEntity(Color.class, Color.RED).id();
+
+        Entity e = this.world.obtainEntity(this.world.entity()).add(redId);
+        assertTrue(e.has(redId));
+    }
+
+    @Test
+    void worldIdAndEntityWithEnum() {
+        long colorId = this.world.id(Color.class);
+        assertEquals(colorId, this.world.enumeration(Color.class));
+
+        assertEquals(this.world.toEntity(Color.class, Color.RED).id(), this.world.id(Color.RED));
+        assertEquals(this.world.toEntity(Color.class, Color.GREEN).id(), this.world.entity(Color.GREEN));
+        assertEquals(Color.BLUE, this.world.obtainEntity(this.world.entity(Color.BLUE)).toConstant(Color.class));
+    }
+
+    @Test
+    void entityGetConstant() {
+        long colorId = this.world.id(Color.class);
+        Entity e = this.world.obtainEntity(this.world.entity());
+
+        e.add(colorId, this.world.id(Color.RED));
+        assertTrue(e.has(Color.RED));
+        assertEquals(Color.RED, e.getConstant(Color.class));
+
+        e.add(colorId, this.world.id(Color.GREEN));
+        assertTrue(e.has(Color.GREEN));
+        assertEquals(Color.GREEN, e.getConstant(Color.class));
+
+        Entity direct = this.world.obtainEntity(this.world.entity()).add(Color.BLUE);
+        assertTrue(direct.has(Color.BLUE));
+        assertEquals(Color.BLUE, direct.getConstant(Color.class));
+        direct.remove(Color.BLUE);
+        assertFalse(direct.has(Color.BLUE));
+
+        assertEquals(Color.BLUE, this.world.toEntity(Color.BLUE).getConstant(Color.class));
+    }
+
+    @Test
+    void componentWithEnumField() {
+        this.world.component(Movement.class);
+        Movement movement = new Movement(7, Color.BLUE);
+        Entity entity = this.world.obtainEntity(this.world.entity("movement")).set(movement);
+
+        assertEquals(movement, entity.get(Movement.class));
+
+        MovementView view = entity.getView(Movement.class);
+        assertEquals(7, view.value());
+        assertEquals(Color.BLUE, view.color());
+
+        MovementMutView mutView = entity.getMutView(Movement.class);
+        mutView.color(Color.RED).value(9);
+        assertEquals(new Movement(9, Color.RED), entity.get(Movement.class));
+
+        String json = entity.toJson(Movement.class);
+        assertNotNull(json);
+        assertTrue(json.contains("\"value\":9"), json);
+        assertTrue(json.contains("\"color\":\"RED\""), json);
+
+        Entity restored = this.world.obtainEntity(this.world.entity());
+        restored.fromJson(Movement.class, json);
+        assertEquals(new Movement(9, Color.RED), restored.get(Movement.class));
     }
 }
