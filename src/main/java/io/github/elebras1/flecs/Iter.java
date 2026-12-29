@@ -98,12 +98,12 @@ public class Iter {
         if (field == null) {
             Component<T> component = this.world.componentRegistry().getComponent(componentClass);
             assert component.size() != 0 : "operation invalid for empty type";
-            MemorySegment columnSeg = flecs_h.ecs_field_w_size(this.iterSeg, component.size(), (byte) index);
-            field = new Field<>(columnSeg, fieldCount, this.stage, componentClass, shared);
+            long address = flecs_h.ecs_field_w_size(this.iterSeg, component.size(), (byte) index).address();
+            field = new Field<>(address, fieldCount, this.stage, componentClass, shared);
             this.fields[index] = field;
         } else {
-            MemorySegment columnSeg = flecs_h.ecs_field_w_size(this.iterSeg, field.componentSize(), (byte) index);
-            field.reset(columnSeg, fieldCount, shared, field.componentSize());
+            long address = flecs_h.ecs_field_w_size(this.iterSeg, field.componentSize(), (byte) index).address();
+            field.reset(address, fieldCount, shared, field.componentSize());
         }
 
         return field;
@@ -113,16 +113,16 @@ public class Iter {
         this.checkField(index);
         Field<T> field = this.fieldObject(componentClass, index);
         boolean shared = !flecs_h.ecs_field_is_self(this.iterSeg, (byte) index);
-        MemorySegment columnSeg = flecs_h.ecs_base_field_w_size(this.iterSeg, field.componentSize(), (byte) index);
-        field.reset(columnSeg, shared ? 1 : this.count(), shared, flecs_h.ecs_field_stride(this.iterSeg, (byte) index));
+        long address = flecs_h.ecs_base_field_w_size(this.iterSeg, field.componentSize(), (byte) index).address();
+        field.reset(address, shared ? 1 : this.count(), shared, flecs_h.ecs_field_stride(this.iterSeg, (byte) index));
         return field;
     }
 
     public <T> Field<T> fieldAt(Class<T> componentClass, int index, int row) {
         this.checkField(index);
         Field<T> field = this.fieldObject(componentClass, index);
-        MemorySegment columnSeg = flecs_h.ecs_field_at_w_size(this.iterSeg, field.componentSize(), (byte) index, row);
-        field.reset(columnSeg, 1, false, field.componentSize());
+        long address = flecs_h.ecs_field_at_w_size(this.iterSeg, field.componentSize(), (byte) index, row).address();
+        field.reset(address, 1, false, field.componentSize());
         return field;
     }
 
@@ -130,7 +130,7 @@ public class Iter {
     private <T> Field<T> fieldObject(Class<T> componentClass, int index) {
         Field<T> field = (Field<T>) this.fields[index];
         if (field == null) {
-            field = new Field<>(MemorySegment.NULL, 0, this.stage, componentClass, false);
+            field = new Field<>(0, 0, this.stage, componentClass, false);
             this.fields[index] = field;
         }
         return field;

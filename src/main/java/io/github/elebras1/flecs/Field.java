@@ -1,9 +1,7 @@
 package io.github.elebras1.flecs;
 
-import java.lang.foreign.MemorySegment;
-
 public class Field<T> {
-    private MemorySegment memorySegment;
+    private long address;
     private int count;
     private final long componentSize;
     private long stride;
@@ -12,8 +10,8 @@ public class Field<T> {
     private final ComponentMutView componentMutView;
     private boolean shared;
 
-    Field(MemorySegment memorySegment, int count, World world, Class<T> componentClass, boolean shared) {
-        this.memorySegment = memorySegment;
+    Field(long address, int count, World world, Class<T> componentClass, boolean shared) {
+        this.address = address;
         this.count = count;
         this.component = world.componentRegistry().getComponent(componentClass);
         this.componentSize = this.component.size();
@@ -27,8 +25,8 @@ public class Field<T> {
         return this.componentSize;
     }
 
-    void reset(MemorySegment memorySegment, int count, boolean shared, long stride) {
-        this.memorySegment = memorySegment;
+    void reset(long address, int count, boolean shared, long stride) {
+        this.address = address;
         this.count = count;
         this.shared = shared;
         this.stride = stride;
@@ -39,48 +37,48 @@ public class Field<T> {
     }
 
     public T get(int i) {
-        assert this.memorySegment.address() != 0 : "Field is not set";
+        assert this.address != 0 : "Field is not set";
         assert i >= 0 && i < this.count : "Index " + i + " out of bounds";
         assert !this.shared || i == 0 : "Non-zero index invalid for shared field";
 
         long elementOffset = i * this.stride;
-        return this.component.read(this.memorySegment, elementOffset);
+        return this.component.read(World.WHOLE_MEMORY, this.address + elementOffset);
     }
 
     @SuppressWarnings("unchecked")
     public <V extends ComponentView> V getView(int i) {
-        assert this.memorySegment.address() != 0 : "Field is not set";
+        assert this.address != 0 : "Field is not set";
         assert i >= 0 && i < this.count : "Index " + i + " out of bounds";
         assert !this.shared || i == 0 : "Non-zero index invalid for shared field";
 
         long elementOffset = i * this.stride;
-        this.componentView.setBaseAddress(this.memorySegment.address() + elementOffset);
+        this.componentView.setBaseAddress(this.address + elementOffset);
 
         return (V) this.componentView;
     }
 
     @SuppressWarnings("unchecked")
     public <V extends ComponentMutView> V getMutView(int i) {
-        assert this.memorySegment.address() != 0 : "Field is not set";
+        assert this.address != 0 : "Field is not set";
         assert i >= 0 && i < this.count : "Index " + i + " out of bounds";
         assert !this.shared || i == 0 : "Non-zero index invalid for shared field";
 
         long elementOffset = i * this.stride;
-        this.componentMutView.setBaseAddress(this.memorySegment.address() + elementOffset);
+        this.componentMutView.setBaseAddress(this.address + elementOffset);
 
         return (V) this.componentMutView;
     }
 
     public void set(int i, T componentData) {
-        assert this.memorySegment.address() != 0 : "Field is not set";
+        assert this.address != 0 : "Field is not set";
         assert i >= 0 && i < this.count : "Index " + i + " out of bounds";
         assert !this.shared || i == 0 : "Non-zero index invalid for shared field";
 
         long elementOffset = i * this.stride;
-        this.component.write(this.memorySegment, elementOffset, componentData);
+        this.component.write(World.WHOLE_MEMORY, this.address + elementOffset, componentData);
     }
 
     public void reset() {
-        this.memorySegment.reinterpret(this.count() * this.componentSize).fill((byte) 0);
+        World.WHOLE_MEMORY.asSlice(this.address, this.count() * this.componentSize).fill((byte) 0);
     }
 }
