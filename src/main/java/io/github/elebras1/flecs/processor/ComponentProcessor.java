@@ -209,10 +209,11 @@ public class ComponentProcessor extends AbstractProcessor {
     }
 
     private boolean isEnumType(TypeMirror type) {
-        if (type.getKind() != TypeKind.DECLARED) {
+        TypeMirror baseType = type instanceof ArrayType arrayType ? arrayType.getComponentType() : type;
+        if (baseType.getKind() != TypeKind.DECLARED) {
             return false;
         }
-        Element element = ((DeclaredType) type).asElement();
+        Element element = ((DeclaredType) baseType).asElement();
         return element != null && element.getKind() == ElementKind.ENUM;
     }
 }

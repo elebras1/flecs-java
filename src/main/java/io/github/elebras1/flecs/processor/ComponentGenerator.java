@@ -102,7 +102,7 @@ public class ComponentGenerator extends AbstractGenerator {
                     sb.append(".withName(\"").append(fieldName).append("\")");
                 } else {
                     String type = field.asType().toString();
-                    String layoutMethod = this.isEnum(field) ? "intLayout" : this.getLayoutMethod(type);
+                    String layoutMethod = this.isEnum(field) ? "intLayout" : this.isEnumArray(field) ? "intArrayLayout" : this.getLayoutMethod(type);
                     sb.append("MemoryAccess.").append(layoutMethod);
                     if ("java.lang.String".equals(type)) {
                         sb.append("(").append(this.getStringSize(field)).append(")");
@@ -145,7 +145,7 @@ public class ComponentGenerator extends AbstractGenerator {
 
     private String buildEnumClassMethod(List<VariableElement> fields) {
         List<VariableElement> enumFields = fields.stream()
-                .filter(this::isEnum)
+                .filter(field -> this.isEnum(field) || this.isEnumArray(field))
                 .toList();
         if (enumFields.isEmpty()) {
             return "";
@@ -226,6 +226,14 @@ public class ComponentGenerator extends AbstractGenerator {
                 continue;
             }
 
+            if (this.isEnumArray(field)) {
+                sb.indent8().append("for (int i = 0; i < ").append(this.getArrayLength(field)).append("; i++) {").newline();
+                sb.indent12().append("MemoryAccess.setIntAtIndex(segment, offset + ").append(offsetName)
+                        .append(", i, data.").append(fieldName).append("()[i].ordinal());").newline();
+                sb.indent8().append("}").newline();
+                continue;
+            }
+
             sb.indent8().append("MemoryAccess.set(segment, offset + ").append(offsetName)
                     .append(", data.").append(fieldName).append("()");
             if (this.isEnum(field)) {
@@ -272,6 +280,18 @@ public class ComponentGenerator extends AbstractGenerator {
                 sb.indent8().append(childType).append(" ").append(fieldName)
                         .append(" = ").append(childComponent).append(".getInstance().read(segment, offset + ")
                         .append(offsetName).append(");").newline();
+                continue;
+            }
+
+            if (this.isEnumArray(field)) {
+                String enumType = this.getEnumTypeName(field);
+                int length = this.getArrayLength(field);
+                sb.indent8().append(enumType).append("[] ").append(fieldName)
+                        .append(" = new ").append(enumType).append("[").append(length).append("];").newline();
+                sb.indent8().append("for (int $i = 0; $i < ").append(length).append("; $i++) {").newline();
+                sb.indent12().append(fieldName).append("[$i] = ").append(enumType)
+                        .append(".values()[MemoryAccess.getIntAtIndex(segment, offset + ").append(offsetName).append(", $i)];").newline();
+                sb.indent8().append("}").newline();
                 continue;
             }
 

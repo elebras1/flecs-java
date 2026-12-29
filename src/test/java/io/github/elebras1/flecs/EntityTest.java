@@ -14,6 +14,10 @@ import io.github.elebras1.flecs.component.ConvoyView;
 import io.github.elebras1.flecs.component.Movement;
 import io.github.elebras1.flecs.component.MovementMutView;
 import io.github.elebras1.flecs.component.MovementView;
+import io.github.elebras1.flecs.component.Palette;
+import io.github.elebras1.flecs.component.PaletteMutView;
+import io.github.elebras1.flecs.component.PaletteRowView;
+import io.github.elebras1.flecs.component.PaletteView;
 import io.github.elebras1.flecs.component.WideEnum;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -1065,6 +1069,38 @@ class EntityTest {
         Entity restored = this.world.obtainEntity(this.world.entity());
         restored.fromJson(Movement.class, json);
         assertEquals(new Movement(9, Color.RED), restored.get(Movement.class));
+    }
+
+    @Test
+    void componentWithEnumArrayField() {
+        Entity entity = this.world.obtainEntity(this.world.entity())
+                .set(new Palette((byte) 1, new Color[] {Color.BLUE, Color.RED, Color.GREEN}, (short) 5));
+        assertArrayEquals(new Color[] {Color.BLUE, Color.RED, Color.GREEN}, entity.get(Palette.class).colors());
+
+        PaletteRowView rowView = new PaletteRowView();
+        assertEquals(4, rowView.colorsOffset());
+        assertEquals(12, rowView.colorsSize());
+        assertEquals(20, rowView.size());
+
+        PaletteView view = entity.getView(Palette.class);
+        assertEquals(3, view.colorsLength());
+        assertEquals(Color.BLUE, view.colors(0));
+        assertEquals(Color.GREEN, view.colors(2));
+        assertThrows(AssertionError.class, () -> view.colors(3));
+
+        PaletteMutView mutView = entity.getMutView(Palette.class);
+        mutView.colors(1, Color.GREEN).colors(2, Color.BLUE);
+        Palette palette = entity.get(Palette.class);
+        assertEquals(1, palette.id());
+        assertArrayEquals(new Color[] {Color.BLUE, Color.GREEN, Color.BLUE}, palette.colors());
+        assertEquals(5, palette.weight());
+
+        String json = entity.toJson(Palette.class);
+        assertTrue(json.contains("\"colors\":[\"BLUE\", \"GREEN\", \"BLUE\"]"), json);
+
+        Entity restored = this.world.obtainEntity(this.world.entity());
+        restored.fromJson(Palette.class, json);
+        assertArrayEquals(palette.colors(), restored.get(Palette.class).colors());
     }
 
     @Test

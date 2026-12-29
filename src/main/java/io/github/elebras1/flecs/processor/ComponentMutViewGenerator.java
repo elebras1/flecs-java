@@ -59,6 +59,18 @@ public class ComponentMutViewGenerator extends AbstractGenerator {
                     .append(", value.ordinal());").newline();
             sb.indent8().append("return this;").newline();
             sb.indent4().append("}").newline();
+        } else if (this.isEnumArray(field)) {
+            int length = this.getArrayLength(field);
+            String enumType = this.getEnumTypeName(field);
+
+            sb.newline();
+            sb.indent4().append("public ").append(viewType).append(" ").append(fieldName).append("(int index, ").append(enumType).append(" value) {").newline();
+            sb.indent8().append("assert baseAddress != 0 : \"View is not bound to a component\";").newline();
+            sb.indent8().append("assert index >= 0 && index < ").append(length).append(" : \"Index \" + index + \" out of bounds\";").newline();
+            sb.indent8().append("MemoryAccess.setIntAtIndex(World.WHOLE_MEMORY, baseAddress + ").append(componentReference).append(".").append(offsetName)
+                    .append(", index, value.ordinal());").newline();
+            sb.indent8().append("return this;").newline();
+            sb.indent4().append("}").newline();
         } else if (this.isNestedComponentArray(field)) {
             int length = this.getArrayLength(field);
             String childMutView = this.getNestedMutViewReference(field);

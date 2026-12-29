@@ -91,6 +91,9 @@ public class ComponentRowViewGenerator extends AbstractGenerator {
         if (this.isEnum(field)) {
             return "4L";
         }
+        if (this.isEnumArray(field)) {
+            return "4L * " + this.getArrayLength(field);
+        }
         if (this.isNestedComponent(field)) {
             String childComponent = this.getNestedComponentReference(field);
             String childSize = childComponent + ".getInstance().layout().byteSize()";

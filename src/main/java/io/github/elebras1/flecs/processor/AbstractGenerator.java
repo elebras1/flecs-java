@@ -123,6 +123,10 @@ public abstract class AbstractGenerator implements Generator {
         return isEnumType(field.asType());
     }
 
+    protected boolean isEnumArray(VariableElement field) {
+        return field.asType() instanceof ArrayType arrayType && isEnumType(arrayType.getComponentType());
+    }
+
     protected boolean isEnumType(TypeMirror type) {
         if (type.getKind() != TypeKind.DECLARED) {
             return false;
@@ -132,7 +136,8 @@ public abstract class AbstractGenerator implements Generator {
     }
 
     protected String getEnumTypeName(VariableElement field) {
-        return field.asType().toString();
+        TypeMirror type = field.asType();
+        return type instanceof ArrayType arrayType ? arrayType.getComponentType().toString() : type.toString();
     }
 
     protected int getStringSize(VariableElement field) {
