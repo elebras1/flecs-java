@@ -10,7 +10,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -600,6 +603,80 @@ class QueryBuilderTest {
             }
         });
         assertEquals(2, count.get());
+    }
+
+    @Test
+    void iterGroupId() {
+        long region = this.world.entity("Region");
+        long region1 = this.world.entity("Region1");
+        long region2 = this.world.entity("Region2");
+
+        this.world.obtainEntity(this.world.entity()).add(region, region1).set(new Position(1, 2));
+        this.world.obtainEntity(this.world.entity()).add(region, region1).set(new Position(3, 4));
+        this.world.obtainEntity(this.world.entity()).add(region, region2).set(new Position(5, 6));
+        this.world.obtainEntity(this.world.entity()).set(new Position(7, 8));
+
+        Query query = this.world.query().with(Position.class).groupBy(region).build();
+        Map<Long, Integer> counts = new HashMap<>();
+        query.iter(it -> counts.merge(it.groupId(), it.count(), Integer::sum));
+        assertEquals(Map.of(region1, 2, region2, 1, 0L, 1), counts);
+    }
+
+    @Test
+    void iterGroupIdMultiThreaded() {
+        long region = this.world.entity("Region");
+        long region1 = this.world.entity("Region1");
+        for (int i = 0; i < 10; i++) {
+            this.world.obtainEntity(this.world.entity()).add(region, region1).set(new Position(i, 0));
+        }
+
+        this.world.setThreads(2);
+        Map<Long, Integer> counts = new ConcurrentHashMap<>();
+        this.world.system().with(Position.class).groupBy(region).multiThreaded()
+                .iter(it -> counts.merge(it.groupId(), it.count(), Integer::sum));
+        this.world.progress();
+        assertEquals(Map.of(region1, 10), counts);
+    }
+
+    @Test
+    void iterGroupIdWithoutGroup() {
+        this.world.obtainEntity(this.world.entity()).set(new Position(1, 2));
+
+        Query uncached = this.world.query().with(Position.class).build();
+        uncached.iter(it -> assertThrows(AssertionError.class, it::groupId));
+
+        Query ordered = this.world.query().with(Position.class)
+                .orderBy(Position.class, (Position a, Position b) -> Float.compare(a.x(), b.x()))
+                .build();
+        ordered.iter(it -> assertThrows(AssertionError.class, it::groupId));
+    }
+
+    @Test
+    void queryGroups() {
+        long region = this.world.entity("Region");
+        long region1 = this.world.entity("Region1");
+        long region2 = this.world.entity("Region2");
+
+        Query query = this.world.query().with(Position.class).groupBy(region).build();
+        assertEquals(0, query.groups().length);
+
+        this.world.obtainEntity(this.world.entity()).add(region, region1).set(new Position(1, 2));
+        this.world.obtainEntity(this.world.entity()).add(region, region1).set(new Position(3, 4));
+        this.world.obtainEntity(this.world.entity()).add(region, region2).set(new Position(5, 6));
+
+        Map<Long, Integer> counts = new HashMap<>();
+        for (long groupId : query.groups()) {
+            query.run(it -> {
+                it.setGroup(groupId);
+                while (it.next()) {
+                    counts.merge(groupId, it.count(), Integer::sum);
+                }
+            });
+        }
+        assertEquals(Map.of(region1, 2, region2, 1), counts);
+
+        Query uncached = this.world.query().with(Position.class).build();
+        assertThrows(AssertionError.class, uncached::groups);
     }
 
     @Test

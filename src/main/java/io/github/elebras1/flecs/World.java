@@ -779,6 +779,11 @@ public class World extends WorldBase implements AutoCloseable {
         flecs_h.ecs_set_target_fps(this.worldSeg, fps);
     }
 
+    public void setTimeScale(float scale) {
+        this.checkDestroyed();
+        flecs_h.ecs_set_time_scale(this.worldSeg, scale);
+    }
+
     public <T> Ref<T> getRef(Class<T> componentClass) {
         long componentId = this.componentRegistry.getComponentId(componentClass);
         return new Ref<>(this, componentId, componentClass);

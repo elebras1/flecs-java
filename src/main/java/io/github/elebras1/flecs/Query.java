@@ -9,6 +9,7 @@ import io.github.elebras1.flecs.internal.ParamRegistry;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import java.util.stream.LongStream;
 
 public class Query extends QueryBase {
 
@@ -88,6 +89,19 @@ public class Query extends QueryBase {
     public boolean changed() {
         this.checkDestroyed();
         return flecs_h.ecs_query_changed(this.querySeg);
+    }
+
+    public long[] groups() {
+        this.checkDestroyed();
+        assert ecs_query_t.cache_kind(this.querySeg) != flecs_h.EcsQueryCacheNone() : "groups is only valid for queries that use groupBy";
+        try (Arena tempArena = Arena.ofConfined()) {
+            MemorySegment mapIterSeg = flecs_h.ecs_map_iter(tempArena, flecs_h.ecs_query_get_groups(this.querySeg));
+            LongStream.Builder groupIds = LongStream.builder();
+            while (flecs_h.ecs_map_next(mapIterSeg)) {
+                groupIds.add(ecs_map_iter_t.res(mapIterSeg).get(ValueLayout.JAVA_LONG, 0));
+            }
+            return groupIds.build().toArray();
+        }
     }
 
     public int findVar(String name) {

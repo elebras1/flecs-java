@@ -170,6 +170,21 @@ public class Iter {
         flecs_h.ecs_iter_set_group(this.iterSeg, groupId);
     }
 
+    public long groupId() {
+        assert this.iterSeg.address() != 0 : "Iterator is not set";
+        assert this.hasGroup() : "groupId is only valid while iterating a cached query without orderBy";
+        return flecs_h.ecs_iter_get_group(this.iterSeg);
+    }
+
+    private boolean hasGroup() {
+        MemorySegment it = this.iterSeg;
+        while (ecs_iter_t.chain_it(it).address() != 0) {
+            it = ecs_iter_t.chain_it(it);
+        }
+        MemorySegment queryIter = ecs_iter_private_t.iter.query(ecs_iter_private_t.iter(ecs_iter_t.priv_(it)));
+        return ecs_iter_t.query(it).address() != 0 && ecs_query_iter_t.group(queryIter).address() != 0;
+    }
+
     public String toJson() {
         return this.toJson(null);
     }

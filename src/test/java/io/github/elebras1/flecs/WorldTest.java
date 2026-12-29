@@ -560,6 +560,19 @@ class WorldTest {
     }
 
     @Test
+    void setTimeScale() {
+        this.world.setTimeScale(2.0f);
+        assertEquals(2.0f, this.world.getInfo().timeScale());
+
+        this.world.progress(0.5f);
+        assertEquals(1.0f, this.world.deltaTime(), 0.0001f);
+
+        this.world.setTimeScale(0.0f);
+        this.world.progress(0.5f);
+        assertEquals(0.0f, this.world.deltaTime(), 0.0001f);
+    }
+
+    @Test
     void worldCtx() {
         assertNull(this.world.getCtx());
 
