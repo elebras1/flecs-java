@@ -84,6 +84,7 @@ public class ComponentRegistry {
                 MemorySegment entityDesc = ecs_entity_desc_t.allocate(tempArena);
                 ecs_entity_desc_t.name(entityDesc, nameSegment);
                 ecs_entity_desc_t.symbol(entityDesc, symbolSegment);
+                ecs_entity_desc_t.use_low_id(entityDesc, true);
                 long scope = flecs_h.ecs_get_scope(this.worldSeg);
                 ecs_entity_desc_t.parent(entityDesc, scope);
 
@@ -130,6 +131,7 @@ public class ComponentRegistry {
                 MemorySegment entityDesc = ecs_entity_desc_t.allocate(tempArena);
                 ecs_entity_desc_t.name(entityDesc, nameSegment);
                 ecs_entity_desc_t.symbol(entityDesc, symbolSegment);
+                ecs_entity_desc_t.use_low_id(entityDesc, true);
                 long scope = flecs_h.ecs_get_scope(this.worldSeg);
                 ecs_entity_desc_t.parent(entityDesc, scope);
 
@@ -279,6 +281,7 @@ public class ComponentRegistry {
             MemorySegment entityDesc = ecs_entity_desc_t.allocate(tempArena);
             ecs_entity_desc_t.name(entityDesc, tempArena.allocateFrom(simpleName));
             ecs_entity_desc_t.symbol(entityDesc, symbolSegment);
+            ecs_entity_desc_t.use_low_id(entityDesc, true);
 
             long enumId = flecs_h.ecs_entity_init(this.worldSeg, entityDesc);
 

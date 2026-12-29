@@ -294,6 +294,13 @@ class WorldTest {
     }
 
     @Test
+    void componentLowId() {
+        assertTrue(this.world.component(Position.class) < flecs_h.FLECS_HI_COMPONENT_ID());
+        assertTrue(this.world.component(Tag.class) < flecs_h.FLECS_HI_COMPONENT_ID());
+        assertTrue(this.world.component(Color.class) < flecs_h.FLECS_HI_COMPONENT_ID());
+    }
+
+    @Test
     void isAlive() {
         Entity entity = this.world.obtainEntity(this.world.entity());
         assertTrue(entity.isAlive());
