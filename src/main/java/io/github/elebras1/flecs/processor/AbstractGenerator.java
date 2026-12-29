@@ -1,5 +1,6 @@
 package io.github.elebras1.flecs.processor;
 
+import io.github.elebras1.flecs.annotation.Component;
 import io.github.elebras1.flecs.annotation.FixedArray;
 import io.github.elebras1.flecs.annotation.FixedString;
 
@@ -8,6 +9,7 @@ import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -43,6 +45,78 @@ public abstract class AbstractGenerator implements Generator {
             case "java.lang.String" -> "getFixedString";
             default -> throw new IllegalArgumentException("Unsupported type: " + type);
         };
+    }
+
+    protected TypeElement getNestedComponentType(VariableElement field) {
+        return getNestedComponentType(field.asType());
+    }
+
+    static TypeElement getNestedComponentType(TypeMirror type) {
+        TypeMirror baseType = type instanceof ArrayType arrayType ? arrayType.getComponentType() : type;
+        if (baseType.getKind() != TypeKind.DECLARED) {
+            return null;
+        }
+        Element element = ((DeclaredType) baseType).asElement();
+        if (element instanceof TypeElement typeElement
+                && typeElement.getKind() == ElementKind.RECORD
+                && typeElement.getAnnotation(Component.class) != null) {
+            return typeElement;
+        }
+        return null;
+    }
+
+    protected boolean isNestedComponent(VariableElement field) {
+        return this.getNestedComponentType(field) != null;
+    }
+
+    protected boolean isNestedComponentArray(VariableElement field) {
+        return field.asType() instanceof ArrayType && this.getNestedComponentType(field) != null;
+    }
+
+    protected String getRecordTypeName(TypeElement recordElement) {
+        return recordElement.getQualifiedName().toString();
+    }
+
+    protected String getGeneratedClassReference(TypeElement recordElement, String suffix) {
+        String packageName = this.getPackageName(recordElement);
+        String simpleName = recordElement.getSimpleName().toString() + suffix;
+        return packageName.isEmpty() ? simpleName : packageName + "." + simpleName;
+    }
+
+    protected String getComponentReference(TypeElement recordElement) {
+        return this.getGeneratedClassReference(recordElement, "Component");
+    }
+
+    protected String getViewReference(TypeElement recordElement) {
+        return this.getGeneratedClassReference(recordElement, "View");
+    }
+
+    protected String getMutViewReference(TypeElement recordElement) {
+        return this.getGeneratedClassReference(recordElement, "MutView");
+    }
+
+    protected String getNestedComponentReference(VariableElement field) {
+        TypeElement nestedType = this.getNestedComponentType(field);
+        if (nestedType == null) {
+            return null;
+        }
+        return this.getComponentReference(nestedType);
+    }
+
+    protected String getNestedViewReference(VariableElement field) {
+        TypeElement nestedType = this.getNestedComponentType(field);
+        if (nestedType == null) {
+            return null;
+        }
+        return this.getViewReference(nestedType);
+    }
+
+    protected String getNestedMutViewReference(VariableElement field) {
+        TypeElement nestedType = this.getNestedComponentType(field);
+        if (nestedType == null) {
+            return null;
+        }
+        return this.getMutViewReference(nestedType);
     }
 
     protected boolean isEnum(VariableElement field) {

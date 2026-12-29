@@ -28,4 +28,8 @@ public interface Component<T> {
     default Class<? extends Enum<?>> enumClass(String memberName) {
         return null;
     }
+
+    default Class<?> nestedComponentClass(String memberName) {
+        return null;
+    }
 }

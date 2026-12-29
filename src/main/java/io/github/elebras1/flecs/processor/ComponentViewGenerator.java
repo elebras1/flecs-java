@@ -20,7 +20,7 @@ public class ComponentViewGenerator extends AbstractGenerator {
         String packageName = this.getPackageName(recordElement);
         String recordName = recordElement.getSimpleName().toString();
         String componentViewClassName = recordName + "View";
-        String componentReference = packageName + "." + recordName + "Component";
+        String componentReference = this.getComponentReference(recordElement);
 
         CodeBuilder body = new CodeBuilder();
         body.append("public class ").append(componentViewClassName).append(" implements ComponentView {").newline();
@@ -65,6 +65,35 @@ public class ComponentViewGenerator extends AbstractGenerator {
             sb.indent8().append("assert baseAddress != 0 : \"View is not bound to a component\";").newline();
             sb.indent8().append("return ").append(enumType).append(".values()[MemoryAccess.getInt(World.WHOLE_MEMORY, baseAddress + ")
                     .append(componentReference).append(".").append(offsetName).append(")];").newline();
+            sb.indent4().append("}").newline();
+        } else if (this.isNestedComponentArray(field)) {
+            int length = this.getArrayLength(field);
+            String childView = this.getNestedViewReference(field);
+            String childComponent = this.getNestedComponentReference(field);
+
+            sb.newline();
+            sb.indent4().append("public int ").append(fieldName).append("Length() {").newline();
+            sb.indent8().append("return ").append(length).append(";").newline();
+            sb.indent4().append("}").newline();
+
+            sb.newline();
+            sb.indent4().append("public ").append(childView).append(" ").append(fieldName).append("(int index) {").newline();
+            sb.indent8().append("assert baseAddress != 0 : \"View is not bound to a component\";").newline();
+            sb.indent8().append("assert index >= 0 && index < ").append(length).append(" : \"Index \" + index + \" out of bounds\";").newline();
+            sb.indent8().append(childView).append(" view = new ").append(childView).append("();").newline();
+            sb.indent8().append("view.setBaseAddress(baseAddress + ").append(componentReference).append(".").append(offsetName)
+                    .append(" + (long) index * ").append(childComponent).append(".getInstance().layout().byteSize());").newline();
+            sb.indent8().append("return view;").newline();
+            sb.indent4().append("}").newline();
+        } else if (this.isNestedComponent(field)) {
+            String childView = this.getNestedViewReference(field);
+
+            sb.newline();
+            sb.indent4().append("public ").append(childView).append(" ").append(fieldName).append("() {").newline();
+            sb.indent8().append("assert baseAddress != 0 : \"View is not bound to a component\";").newline();
+            sb.indent8().append(childView).append(" view = new ").append(childView).append("();").newline();
+            sb.indent8().append("view.setBaseAddress(baseAddress + ").append(componentReference).append(".").append(offsetName).append(");").newline();
+            sb.indent8().append("return view;").newline();
             sb.indent4().append("}").newline();
         } else if (typeName.endsWith("[]")) {
             int length = this.getArrayLength(field);

@@ -7,6 +7,10 @@ import io.github.elebras1.flecs.component.Position;
 import io.github.elebras1.flecs.component.Velocity;
 import io.github.elebras1.flecs.component.Wide;
 import io.github.elebras1.flecs.component.Color;
+import io.github.elebras1.flecs.component.Convoy;
+import io.github.elebras1.flecs.component.ConvoyMutView;
+import io.github.elebras1.flecs.component.ConvoyRowView;
+import io.github.elebras1.flecs.component.ConvoyView;
 import io.github.elebras1.flecs.component.Movement;
 import io.github.elebras1.flecs.component.MovementMutView;
 import io.github.elebras1.flecs.component.MovementView;
@@ -1061,5 +1065,91 @@ class EntityTest {
         Entity restored = this.world.obtainEntity(this.world.entity());
         restored.fromJson(Movement.class, json);
         assertEquals(new Movement(9, Color.RED), restored.get(Movement.class));
+    }
+
+    @Test
+    void recordFieldLayout() {
+        FlecsComponent component = this.world.obtainEntity(this.world.component(Convoy.class)).get(FlecsComponent.class);
+        assertEquals(72, component.size());
+        assertEquals(8, component.alignment());
+
+        ConvoyRowView rowView = new ConvoyRowView();
+        assertEquals(8, rowView.movementOffset());
+        assertEquals(16, rowView.movementSize());
+        assertEquals(24, rowView.waypointsOffset());
+        assertEquals(16, rowView.waypointsSize());
+        assertEquals(40, rowView.ownerOffset());
+        assertEquals(32, rowView.ownerSize());
+    }
+
+    @Test
+    void componentWithRecordField() {
+        Entity entity = this.world.obtainEntity(this.world.entity()).set(convoy(0, 0));
+        assertEquals(new Movement(7, Color.BLUE), entity.get(Convoy.class).movement());
+
+        ConvoyView view = entity.getView(Convoy.class);
+        assertEquals(7, view.movement().value());
+        assertEquals(Color.BLUE, view.movement().color());
+
+        ConvoyMutView mutView = entity.getMutView(Convoy.class);
+        mutView.movement().value(9);
+        assertEquals(new Movement(9, Color.BLUE), entity.get(Convoy.class).movement());
+
+        mutView.movement(new Movement(11, Color.GREEN));
+        Convoy convoy = entity.get(Convoy.class);
+        assertEquals(new Movement(11, Color.GREEN), convoy.movement());
+        assertEquals(2, convoy.priority());
+        assertArrayEquals(new Position[] {new Position(1, 2), new Position(3, 4)}, convoy.waypoints());
+    }
+
+    @Test
+    void componentWithRecordArrayField() {
+        Entity entity = this.world.obtainEntity(this.world.entity()).set(convoy(0, 0));
+        assertArrayEquals(new Position[] {new Position(1, 2), new Position(3, 4)}, entity.get(Convoy.class).waypoints());
+
+        ConvoyView view = entity.getView(Convoy.class);
+        assertEquals(2, view.waypointsLength());
+        PositionView first = view.waypoints(0);
+        PositionView second = view.waypoints(1);
+        assertEquals(1.0f, first.x());
+        assertEquals(3.0f, second.x());
+        assertThrows(AssertionError.class, () -> view.waypoints(2));
+
+        ConvoyMutView mutView = entity.getMutView(Convoy.class);
+        mutView.waypoints(0).x(10);
+        mutView.waypoints(1, new Position(30, 40));
+        Convoy convoy = entity.get(Convoy.class);
+        assertArrayEquals(new Position[] {new Position(10, 2), new Position(30, 40)}, convoy.waypoints());
+        assertEquals(new Movement(7, Color.BLUE), convoy.movement());
+        assertEquals(3, convoy.owner().count());
+    }
+
+    @Test
+    void recordFieldReflection() {
+        Entity owner = this.world.obtainEntity(this.world.entity("owner"));
+        Entity first = this.world.obtainEntity(this.world.entity("first"));
+        Entity entity = this.world.obtainEntity(this.world.entity()).set(convoy(owner.id(), first.id()));
+
+        String json = entity.toJson(Convoy.class);
+        assertTrue(json.contains("\"movement\":{\"value\":7, \"color\":\"BLUE\"}"), json);
+        assertTrue(json.contains("\"waypoints\":[{\"x\":1, \"y\":2}, {\"x\":3, \"y\":4}]"), json);
+        assertTrue(json.contains("\"owner\":{\"value\":\"owner\", \"previous\":[\"first\", \"owner\"], \"count\":3}"), json);
+
+        Entity restored = this.world.obtainEntity(this.world.entity());
+        restored.fromJson(Convoy.class, json);
+        Convoy convoy = restored.get(Convoy.class);
+        assertEquals(2, convoy.priority());
+        assertEquals(new Movement(7, Color.BLUE), convoy.movement());
+        assertArrayEquals(new Position[] {new Position(1, 2), new Position(3, 4)}, convoy.waypoints());
+        assertEquals(owner.id(), convoy.owner().value());
+        assertArrayEquals(new long[] {first.id(), owner.id()}, convoy.owner().previous());
+        assertEquals(3, convoy.owner().count());
+    }
+
+    private static Convoy convoy(long ownerId, long previousOwnerId) {
+        return new Convoy((byte) 2,
+                new Movement(7, Color.BLUE),
+                new Position[] {new Position(1, 2), new Position(3, 4)},
+                new Owner(ownerId, new long[] {previousOwnerId, ownerId}, 3));
     }
 }

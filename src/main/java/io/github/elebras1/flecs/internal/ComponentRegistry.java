@@ -243,6 +243,10 @@ public class ComponentRegistry {
         if (component.isEntityId(memberName)) {
             return flecs_h.FLECS_IDecs_entity_tID_();
         }
+        Class<?> nestedClass = component.nestedComponentClass(memberName);
+        if (nestedClass != null) {
+            return this.getComponentId(nestedClass);
+        }
         Class<? extends Enum<?>> enumClass = component.enumClass(memberName);
         if (enumClass != null) {
             return this.registerEnum(enumClass);

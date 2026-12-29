@@ -16,7 +16,7 @@ public class ComponentRowViewGenerator extends AbstractGenerator {
         String packageName = this.getPackageName(recordElement);
         String recordName = recordElement.getSimpleName().toString();
         String componentRowViewClassName = recordName + "RowView";
-        String componentReference = packageName + "." + recordName + "Component";
+        String componentReference = this.getComponentReference(recordElement);
 
         CodeBuilder body = new CodeBuilder();
         body.append("public final class ").append(componentRowViewClassName).append(" implements ComponentRowView {").newline();
@@ -64,7 +64,7 @@ public class ComponentRowViewGenerator extends AbstractGenerator {
         for (VariableElement field : fields) {
             String fieldName = field.getSimpleName().toString();
             String offsetName = "OFFSET_" + fieldName.toUpperCase();
-            long byteSize = this.byteSize(field);
+            String byteSize = this.byteSizeExpression(field);
 
             body.newline();
             body.indent4().append("public long ").append(fieldName).append("Offset() {").newline();
@@ -73,7 +73,7 @@ public class ComponentRowViewGenerator extends AbstractGenerator {
 
             body.newline();
             body.indent4().append("public long ").append(fieldName).append("Size() {").newline();
-            body.indent8().append("return ").append(byteSize).append("L;").newline();
+            body.indent8().append("return ").append(byteSize).append(";").newline();
             body.indent4().append("}").newline();
         }
 
@@ -87,21 +87,29 @@ public class ComponentRowViewGenerator extends AbstractGenerator {
                 .build();
     }
 
-    private long byteSize(VariableElement field) {
+    private String byteSizeExpression(VariableElement field) {
         if (this.isEnum(field)) {
-            return 4L;
+            return "4L";
+        }
+        if (this.isNestedComponent(field)) {
+            String childComponent = this.getNestedComponentReference(field);
+            String childSize = childComponent + ".getInstance().layout().byteSize()";
+            if (this.isNestedComponentArray(field)) {
+                return "(" + childSize + " * " + this.getArrayLength(field) + "L)";
+            }
+            return childSize;
         }
         return switch (field.asType().toString()) {
-            case "byte", "boolean" -> 1L;
-            case "short", "char" -> 2L;
-            case "int", "float" -> 4L;
-            case "long", "double" -> 8L;
-            case "java.lang.String" -> this.getStringSize(field);
-            case "byte[]", "boolean[]" -> (long) this.getArrayLength(field);
-            case "short[]", "char[]" -> 2L * this.getArrayLength(field);
-            case "int[]", "float[]" -> 4L * this.getArrayLength(field);
-            case "long[]", "double[]" -> 8L * this.getArrayLength(field);
-            default -> -1L;
+            case "byte", "boolean" -> "1L";
+            case "short", "char" -> "2L";
+            case "int", "float" -> "4L";
+            case "long", "double" -> "8L";
+            case "java.lang.String" -> this.getStringSize(field) + "L";
+            case "byte[]", "boolean[]" -> this.getArrayLength(field) + "L";
+            case "short[]", "char[]" -> "2L * " + this.getArrayLength(field);
+            case "int[]", "float[]" -> "4L * " + this.getArrayLength(field);
+            case "long[]", "double[]" -> "8L * " + this.getArrayLength(field);
+            default -> "-1L";
         };
     }
 }

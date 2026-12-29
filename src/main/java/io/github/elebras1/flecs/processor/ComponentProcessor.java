@@ -1,11 +1,13 @@
 package io.github.elebras1.flecs.processor;
 
 import io.github.elebras1.flecs.annotation.EntityId;
+import io.github.elebras1.flecs.annotation.FixedArray;
 import io.github.elebras1.flecs.internal.codegen.SourceFile;
 
 import javax.annotation.processing.*;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.*;
+import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -64,8 +66,9 @@ public class ComponentProcessor extends AbstractProcessor {
 
                 try {
                     TypeElement recordElement = (TypeElement) element;
-                    this.processRecord(recordElement);
-                    this.processedComponents.add(recordElement);
+                    if (this.processRecord(recordElement)) {
+                        this.processedComponents.add(recordElement);
+                    }
                 } catch (Exception e) {
                     this.messager.printMessage(Diagnostic.Kind.ERROR, "Failed to process @Component: " + e.getMessage(), element);
                 }
@@ -85,19 +88,46 @@ public class ComponentProcessor extends AbstractProcessor {
         return true;
     }
 
-    private void processRecord(TypeElement recordElement) throws IOException {
+    private boolean processRecord(TypeElement recordElement) throws IOException {
 
         List<VariableElement> fields = this.extractRecordComponents(recordElement);
 
         for (VariableElement field : fields) {
-            if (!isSupportedType(field.asType()) && !isEnumType(field.asType())) {
-                this.messager.printMessage(Diagnostic.Kind.ERROR, "Unsupported field type '" + field.asType() + "'. Supported: " + String.join(", ", SUPPORTED_TYPES) + " or enum", field);
-                return;
+            TypeMirror fieldType = field.asType();
+            TypeElement nestedType = AbstractGenerator.getNestedComponentType(fieldType);
+            if (!isSupportedType(fieldType) && !isEnumType(fieldType) && nestedType == null) {
+                if (this.isRecordType(fieldType)) {
+                    this.messager.printMessage(Diagnostic.Kind.ERROR, "Nested record field type '" + fieldType + "' must be annotated with @Component and compiled together with '" + recordElement.getSimpleName() + "'", field);
+                } else {
+                    this.messager.printMessage(Diagnostic.Kind.ERROR, "Unsupported field type '" + fieldType + "'. Supported: " + String.join(", ", SUPPORTED_TYPES) + ", enum or @Component record", field);
+                }
+                return false;
             }
-            if (field.getAnnotation(EntityId.class) != null && !ENTITY_ID_TYPES.contains(field.asType().toString())) {
-                this.messager.printMessage(Diagnostic.Kind.ERROR, "@EntityId can only be applied to long or long[] fields, got '" + field.asType() + "'", field);
-                return;
+            if (nestedType != null && this.extractRecordComponents(nestedType).isEmpty()) {
+                this.messager.printMessage(Diagnostic.Kind.ERROR, "Nested record field type '" + fieldType + "' must have at least one field", field);
+                return false;
             }
+            if (field.getAnnotation(EntityId.class) != null && !ENTITY_ID_TYPES.contains(fieldType.toString())) {
+                this.messager.printMessage(Diagnostic.Kind.ERROR, "@EntityId can only be applied to long or long[] fields, got '" + fieldType + "'", field);
+                return false;
+            }
+            if (fieldType instanceof ArrayType) {
+                FixedArray fixedArray = field.getAnnotation(FixedArray.class);
+                if (fixedArray == null) {
+                    this.messager.printMessage(Diagnostic.Kind.ERROR, "Missing @FixedArray annotation for array field '" + field.getSimpleName() + "'", field);
+                    return false;
+                }
+                if (fixedArray.length() <= 0) {
+                    this.messager.printMessage(Diagnostic.Kind.ERROR, "@FixedArray length must be greater than 0, got: " + fixedArray.length(), field);
+                    return false;
+                }
+            }
+        }
+
+        List<String> cycle = this.findCycle(recordElement);
+        if (!cycle.isEmpty()) {
+            this.messager.printMessage(Diagnostic.Kind.ERROR, "Cyclic component nesting detected (cycle): " + String.join(" -> ", cycle), recordElement);
+            return false;
         }
 
         SourceFile javaComponentFile = this.componentGenerator.generate(recordElement, fields);
@@ -107,7 +137,7 @@ public class ComponentProcessor extends AbstractProcessor {
         javaComponentViewFile.writeTo(this.filer);
 
         if (ComponentMapGenerator.FLECS_PARENT_CLASS_NAME.contentEquals(recordElement.getQualifiedName())) {
-            return;
+            return true;
         }
 
         SourceFile javaComponentMutViewFile = this.componentMutViewGenerator.generate(recordElement, fields);
@@ -115,6 +145,8 @@ public class ComponentProcessor extends AbstractProcessor {
 
         SourceFile javaComponentRowFile = this.componentRowViewGenerator.generate(recordElement, fields);
         javaComponentRowFile.writeTo(this.filer);
+
+        return true;
     }
 
     private List<VariableElement> extractRecordComponents(TypeElement recordElement) {
@@ -125,6 +157,51 @@ public class ComponentProcessor extends AbstractProcessor {
             }
         }
         return components;
+    }
+
+    private List<String> findCycle(TypeElement root) {
+        Map<String, Integer> state = new HashMap<>();
+        List<String> path = new ArrayList<>();
+        List<String> cycle = new ArrayList<>();
+        this.visitForCycle(root, state, path, cycle);
+        return cycle;
+    }
+
+    private boolean visitForCycle(TypeElement current, Map<String, Integer> state, List<String> path, List<String> cycle) {
+        String name = current.getQualifiedName().toString();
+        Integer currentState = state.get(name);
+        if (currentState != null) {
+            if (currentState == 1) {
+                int start = path.indexOf(name);
+                cycle.addAll(path.subList(start, path.size()));
+                cycle.add(name);
+                return true;
+            }
+            return false;
+        }
+
+        state.put(name, 1);
+        path.add(name);
+
+        for (VariableElement field : this.extractRecordComponents(current)) {
+            TypeElement nested = AbstractGenerator.getNestedComponentType(field.asType());
+            if (nested != null && this.visitForCycle(nested, state, path, cycle)) {
+                return true;
+            }
+        }
+
+        path.remove(path.size() - 1);
+        state.put(name, 2);
+        return false;
+    }
+
+    private boolean isRecordType(TypeMirror type) {
+        TypeMirror baseType = type instanceof ArrayType arrayType ? arrayType.getComponentType() : type;
+        if (baseType.getKind() != TypeKind.DECLARED) {
+            return false;
+        }
+        Element element = ((DeclaredType) baseType).asElement();
+        return element != null && element.getKind() == ElementKind.RECORD;
     }
 
     private boolean isSupportedType(TypeMirror type) {

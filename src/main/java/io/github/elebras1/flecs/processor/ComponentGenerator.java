@@ -14,11 +14,12 @@ public class ComponentGenerator extends AbstractGenerator {
     public SourceFile generate(TypeElement recordElement, List<VariableElement> fields) {
         String packageName = this.getPackageName(recordElement);
         String recordName = recordElement.getSimpleName().toString();
+        String recordTypeName = this.getRecordTypeName(recordElement);
         String componentClassName = recordName + "Component";
 
         CodeBuilder body = new CodeBuilder();
         body.append("public final class ").append(componentClassName)
-                .append(" implements Component<").append(recordName).append("> {").newline();
+                .append(" implements Component<").append(recordTypeName).append("> {").newline();
 
         body.append(buildLayoutField(recordName, fields));
 
@@ -42,18 +43,19 @@ public class ComponentGenerator extends AbstractGenerator {
         body.indent4().append("}").newline();
 
         body.newline();
-        body.append(buildWriteMethod(recordName, fields));
+        body.append(buildWriteMethod(recordTypeName, fields));
 
         body.newline();
-        body.append(buildReadMethod(recordName, fields));
+        body.append(buildReadMethod(recordTypeName, fields));
 
         body.append(buildIsEntityIdMethod(fields));
         body.append(buildEnumClassMethod(fields));
+        body.append(buildNestedComponentClassMethod(fields));
 
         body.newline();
         body.indent4().append("@Override").newline();
-        body.indent4().append("public ").append(recordName).append("[] createArray(int size) {").newline();
-        body.indent8().append("return new ").append(recordName).append("[size];").newline();
+        body.indent4().append("public ").append(recordTypeName).append("[] createArray(int size) {").newline();
+        body.indent8().append("return new ").append(recordTypeName).append("[size];").newline();
         body.indent4().append("}").newline();
 
         body.newline();
@@ -87,18 +89,30 @@ public class ComponentGenerator extends AbstractGenerator {
             for (int i = 0; i < fields.size(); i++) {
                 VariableElement field = fields.get(i);
                 String fieldName = field.getSimpleName().toString();
-                String type = field.asType().toString();
-                String layoutMethod = this.isEnum(field) ? "intLayout" : this.getLayoutMethod(type);
 
-                sb.indent8().append("MemoryAccess.");
-                if ("java.lang.String".equals(type)) {
-                    sb.append(layoutMethod).append("(").append(this.getStringSize(field)).append(")");
-                } else if (type.endsWith("[]")) {
-                    sb.append(layoutMethod).append("(").append(this.getArrayLength(field)).append(")");
+                sb.indent8();
+                if (this.isNestedComponent(field)) {
+                    String childComponent = this.getNestedComponentReference(field);
+                    if (this.isNestedComponentArray(field)) {
+                        sb.append("MemoryLayout.sequenceLayout(").append(this.getArrayLength(field))
+                                .append(", ").append(childComponent).append(".getInstance().layout())");
+                    } else {
+                        sb.append(childComponent).append(".getInstance().layout()");
+                    }
+                    sb.append(".withName(\"").append(fieldName).append("\")");
                 } else {
-                    sb.append(layoutMethod).append("()");
+                    String type = field.asType().toString();
+                    String layoutMethod = this.isEnum(field) ? "intLayout" : this.getLayoutMethod(type);
+                    sb.append("MemoryAccess.").append(layoutMethod);
+                    if ("java.lang.String".equals(type)) {
+                        sb.append("(").append(this.getStringSize(field)).append(")");
+                    } else if (type.endsWith("[]")) {
+                        sb.append("(").append(this.getArrayLength(field)).append(")");
+                    } else {
+                        sb.append("()");
+                    }
+                    sb.append(".withName(\"").append(fieldName).append("\")");
                 }
-                sb.append(".withName(\"").append(fieldName).append("\")");
                 if (i < fields.size() - 1) {
                     sb.append(",").newline();
                 }
@@ -152,6 +166,30 @@ public class ComponentGenerator extends AbstractGenerator {
         return sb.toString();
     }
 
+    private String buildNestedComponentClassMethod(List<VariableElement> fields) {
+        List<VariableElement> nestedFields = fields.stream()
+                .filter(this::isNestedComponent)
+                .toList();
+        if (nestedFields.isEmpty()) {
+            return "";
+        }
+
+        CodeBuilder sb = new CodeBuilder();
+        sb.newline();
+        sb.indent4().append("@Override").newline();
+        sb.indent4().append("public Class<?> nestedComponentClass(String memberName) {").newline();
+        sb.indent8().append("return switch (memberName) {").newline();
+        for (VariableElement field : nestedFields) {
+            TypeElement nestedType = this.getNestedComponentType(field);
+            sb.indent12().append("case \"").append(field.getSimpleName().toString()).append("\" -> ")
+                    .append(this.getRecordTypeName(nestedType)).append(".class;").newline();
+        }
+        sb.indent12().append("default -> null;").newline();
+        sb.indent8().append("};").newline();
+        sb.indent4().append("}").newline();
+        return sb.toString();
+    }
+
     private String buildOffsetField(VariableElement field) {
         String fieldName = field.getSimpleName().toString();
         String constantName = "OFFSET_" + fieldName.toUpperCase();
@@ -161,14 +199,33 @@ public class ComponentGenerator extends AbstractGenerator {
                 .toString();
     }
 
-    private String buildWriteMethod(String recordName, List<VariableElement> fields) {
+    private String buildWriteMethod(String recordTypeName, List<VariableElement> fields) {
         CodeBuilder sb = new CodeBuilder();
         sb.indent4().append("@Override").newline();
-        sb.indent4().append("public void write(MemorySegment segment, long offset, ").append(recordName).append(" data) {").newline();
+        sb.indent4().append("public void write(MemorySegment segment, long offset, ").append(recordTypeName).append(" data) {").newline();
         for (VariableElement field : fields) {
             String fieldName = field.getSimpleName().toString();
             String offsetName = "OFFSET_" + fieldName.toUpperCase();
             String typeName = field.asType().toString();
+
+            if (this.isNestedComponentArray(field)) {
+                String childComponent = this.getNestedComponentReference(field);
+                int length = this.getArrayLength(field);
+                sb.indent8().append("for (int i = 0; i < ").append(length).append("; i++) {").newline();
+                sb.indent12().append(childComponent).append(".getInstance().write(segment, offset + ").append(offsetName)
+                        .append(" + (long) i * ").append(childComponent)
+                        .append(".getInstance().layout().byteSize(), data.").append(fieldName).append("()[i]);").newline();
+                sb.indent8().append("}").newline();
+                continue;
+            }
+
+            if (this.isNestedComponent(field)) {
+                String childComponent = this.getNestedComponentReference(field);
+                sb.indent8().append(childComponent).append(".getInstance().write(segment, offset + ").append(offsetName)
+                        .append(", data.").append(fieldName).append("());").newline();
+                continue;
+            }
+
             sb.indent8().append("MemoryAccess.set(segment, offset + ").append(offsetName)
                     .append(", data.").append(fieldName).append("()");
             if (this.isEnum(field)) {
@@ -184,15 +241,39 @@ public class ComponentGenerator extends AbstractGenerator {
         return sb.toString();
     }
 
-    private String buildReadMethod(String recordName, List<VariableElement> fields) {
+    private String buildReadMethod(String recordTypeName, List<VariableElement> fields) {
         CodeBuilder sb = new CodeBuilder();
         sb.indent4().append("@Override").newline();
-        sb.indent4().append("public ").append(recordName).append(" read(MemorySegment segment, long offset) {").newline();
+        sb.indent4().append("public ").append(recordTypeName).append(" read(MemorySegment segment, long offset) {").newline();
         for (VariableElement field : fields) {
             String fieldName = field.getSimpleName().toString();
             String offsetName = "OFFSET_" + fieldName.toUpperCase();
             String typeName = field.asType().toString();
             String javaType = "java.lang.String".equals(typeName) ? "String" : typeName;
+
+            if (this.isNestedComponentArray(field)) {
+                String childComponent = this.getNestedComponentReference(field);
+                String childType = this.getRecordTypeName(this.getNestedComponentType(field));
+                int length = this.getArrayLength(field);
+                sb.indent8().append(childType).append("[] ").append(fieldName)
+                        .append(" = new ").append(childType).append("[").append(length).append("];").newline();
+                sb.indent8().append("for (int $i = 0; $i < ").append(length).append("; $i++) {").newline();
+                sb.indent12().append(fieldName).append("[$i] = ").append(childComponent)
+                        .append(".getInstance().read(segment, offset + ").append(offsetName)
+                        .append(" + (long) $i * ").append(childComponent)
+                        .append(".getInstance().layout().byteSize());").newline();
+                sb.indent8().append("}").newline();
+                continue;
+            }
+
+            if (this.isNestedComponent(field)) {
+                String childComponent = this.getNestedComponentReference(field);
+                String childType = this.getRecordTypeName(this.getNestedComponentType(field));
+                sb.indent8().append(childType).append(" ").append(fieldName)
+                        .append(" = ").append(childComponent).append(".getInstance().read(segment, offset + ")
+                        .append(offsetName).append(");").newline();
+                continue;
+            }
 
             if (this.isEnum(field)) {
                 sb.indent8().append(javaType).append(" ").append(fieldName)
@@ -211,7 +292,7 @@ public class ComponentGenerator extends AbstractGenerator {
             }
             sb.append(");").newline();
         }
-        sb.indent8().append("return new ").append(recordName).append("(");
+        sb.indent8().append("return new ").append(recordTypeName).append("(");
         for (int i = 0; i < fields.size(); i++) {
             sb.append(fields.get(i).getSimpleName().toString());
             if (i < fields.size() - 1) sb.append(", ");

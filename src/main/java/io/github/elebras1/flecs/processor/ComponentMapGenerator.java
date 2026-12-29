@@ -44,9 +44,7 @@ public class ComponentMapGenerator {
         body.indent8().append("protected Integer computeValue(Class<?> clazz) {").newline();
         for (int i = 0; i < components.size(); i++) {
             TypeElement component = components.get(i);
-            String packageName = this.getPackageName(component);
-            String recordName = component.getSimpleName().toString();
-            String fqn = packageName.isEmpty() ? recordName : packageName + "." + recordName;
+            String fqn = component.getQualifiedName().toString();
             body.indent12().append("if (clazz == ").append(fqn).append(".class) return ").append(i).append(";").newline();
         }
         body.indent12().append("if (clazz == io.github.elebras1.flecs.FlecsParent.class) return ").append(components.size()).append(";").newline();

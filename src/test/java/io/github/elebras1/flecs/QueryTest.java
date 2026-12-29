@@ -4,7 +4,11 @@ import io.github.elebras1.flecs.component.MassMutView;
 import io.github.elebras1.flecs.component.TagView;
 import io.github.elebras1.flecs.component.Tag;
 import io.github.elebras1.flecs.callback.ComparatorComponent;
+import io.github.elebras1.flecs.component.Convoy;
+import io.github.elebras1.flecs.component.ConvoyMutView;
 import io.github.elebras1.flecs.component.Mass;
+import io.github.elebras1.flecs.component.Movement;
+import io.github.elebras1.flecs.component.Owner;
 import io.github.elebras1.flecs.internal.ParamRegistry;
 import io.github.elebras1.flecs.component.Position;
 import io.github.elebras1.flecs.component.Velocity;
@@ -543,6 +547,28 @@ class QueryTest {
 
         assertEquals(List.of(e + ",0"), values);
         assertEquals(11.0f, this.world.obtainEntity(e).get(Position.class).x());
+    }
+
+    @Test
+    void eachViewWithRecordField() {
+        for (int i = 1; i <= 3; i++) {
+            this.world.obtainEntity(this.world.entity()).set(new Convoy((byte) 0,
+                    new Movement(i),
+                    new Position[] {new Position(i, 0), new Position(i * 10, 0)},
+                    new Owner(0, new long[2], 0)));
+        }
+
+        Query query = this.world.query(Convoy.class);
+        query.eachView(Convoy.class, (ConvoyMutView convoy) -> {
+            convoy.movement().value(convoy.movement().value() * 100);
+            convoy.waypoints(1).y(convoy.waypoints(0).x() + convoy.waypoints(1).x());
+        });
+
+        List<String> values = new ArrayList<>();
+        query.each(Convoy.class, convoy -> values.add(convoy.movement().value() + "," + convoy.waypoints()[1].y()));
+        query.destruct();
+
+        assertEquals(List.of("100,11.0", "200,22.0", "300,33.0"), values);
     }
 
     @Test
