@@ -52,12 +52,6 @@ val jextractExecutable = when {
     else -> "$userHome/.local/jextract-25/bin/jextract"
 }
 
-val nativeLibName = when {
-    os.isWindows -> "flecs.dll"
-    os.isMacOsX -> "libflecs.dylib"
-    else -> "libflecs.so"
-}
-
 val nativeArch = project.findProperty("NATIVE_ARCH") as String? ?: when {
     os.isLinux && System.getProperty("os.arch") in listOf("amd64", "x86_64") -> "linux-x64"
     os.isLinux && System.getProperty("os.arch") in listOf("aarch64", "arm64") -> "linux-aarch64"
@@ -67,6 +61,18 @@ val nativeArch = project.findProperty("NATIVE_ARCH") as String? ?: when {
     os.isMacOsX && System.getProperty("os.arch") in listOf("amd64", "x86_64") -> "macos-x64"
     else -> "unknown"
 }
+
+val nativeLibName = when {
+    nativeArch.startsWith("macos-") -> "libflecs.dylib"
+    os.isWindows -> "flecs.dll"
+    else -> "libflecs.so"
+}
+
+// Zig cross-compiles the macOS natives from any host. On a Mac the system compiler stays the default;
+// pass -PZIG="zig" (or "python -m ziglang") to build the same binary as the release.
+val zigCommand = (project.findProperty("ZIG") as String?)?.trim()?.split(Regex("\\s+"))
+val useZig = nativeArch.startsWith("macos-") && (zigCommand != null || !os.isMacOsX)
+val macosCpu = if (nativeArch == "macos-x64") "x86_64" else "aarch64"
 
 val archFlag = when (nativeArch) {
     "linux-x64", "windows-x64" -> "-march=x86-64-v2"
@@ -124,6 +130,22 @@ val compileFlecsNative by tasks.registering(Exec::class) {
     outputs.file(outputNativeFile)
 
     val compileCommand = when {
+        // Flecs only needs libSystem, which Zig bundles, so no Apple SDK is required.
+        useZig -> (zigCommand ?: listOf("zig")) + listOf(
+            "cc",
+            "-target", "$macosCpu-macos.13.0",
+            "-dynamiclib",
+            "-o", outputNativeFile.absolutePath,
+            flecsCFile.absolutePath,
+            "-Ofast",
+            "-fomit-frame-pointer",
+            "-funroll-loops",
+            "-std=c99",
+            "-fno-sanitize=undefined",
+            "-Dflecs_EXPORTS",
+            "-DNDEBUG",
+            "-Wl,-install_name,@rpath/$nativeLibName"
+        )
         os.isWindows -> listOf(
             "gcc",
             "-shared",
@@ -142,6 +164,7 @@ val compileFlecsNative by tasks.registering(Exec::class) {
         )
         os.isMacOsX -> listOf(
             "gcc",
+            "-arch", if (nativeArch == "macos-x64") "x86_64" else "arm64",
             "-dynamiclib",
             "-o", outputNativeFile.absolutePath,
             flecsCFile.absolutePath,

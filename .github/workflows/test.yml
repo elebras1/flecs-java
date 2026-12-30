@@ -23,7 +23,7 @@ jobs:
           - os: windows-latest
             platform: windows
             arch: x64
-          - os: macos-15
+          - os: macos-15-intel
             platform: macos
             arch: x64
           - os: macos-latest
@@ -47,12 +47,25 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install mingw -y
 
+      - name: Set up Python (macOS natives)
+        if: matrix.platform == 'macos'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Zig (macOS natives)
+        if: matrix.platform == 'macos'
+        run: |
+          python -m pip install ziglang==0.17.1
+          echo "ORG_GRADLE_PROJECT_ZIG=python -m ziglang" >> "$GITHUB_ENV"
+        shell: bash
+
       - name: Grant execute permission for gradlew
         if: runner.os != 'Windows'
         run: chmod +x gradlew
 
       - name: Run tests
-        run: ./gradlew test --stacktrace
+        run: ./gradlew test -PNATIVE_ARCH=${{ matrix.platform }}-${{ matrix.arch }} --stacktrace
         shell: bash
 
       - name: Compile examples
